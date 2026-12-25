@@ -1252,7 +1252,7 @@ function updatePlayerFeelings(dt) {
   if (A.celebrateT != null && A.celebrateT >= 0) { A.celebrateT += dt / 1.1; if (A.celebrateT > 1) A.celebrateT = -1; }
   // ---- the knight notices things: his head turns toward what matters ----
   let tx = null, tz = null, td = 1e9;
-  const consider = (x, z, maxD) => { const d = distXZ(pp, { x, z }); if (d < maxD && d < td) { td = d; tx = x; tz = z; } };
+  const consider = (x, z, maxD) => { const dx = x - pp.x, dz = z - pp.z, d = Math.hypot(dx, dz); if (d < maxD && d < td) { td = d; tx = x; tz = z; } }; // no per-frame allocation
   if (lockedTarget && lockedTarget.alive) consider(entPos(lockedTarget).x, entPos(lockedTarget).z, 17);
   for (const e of enemies) if (e.alive && e.aggro) consider(entPos(e).x, entPos(e).z, 13);
   if (stain) consider(stain.pos.x, stain.pos.z, 9);

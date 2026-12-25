@@ -453,34 +453,34 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   statue(-6.5, -25, 0.35); statue(6.5, -25, -0.35);
   statue(-33, 12.5, -Math.PI / 2); // silent guardian watching the west gate — unexplained, like all good statues
 
+  const storySteel = new THREE.MeshStandardMaterial({ color: 0x9aa6b5, roughness: 0.45, metalness: 0.75 }); // shared by both story blades
+
   /* ---------- the knight who came west before you (story anchor at the gate) ----------
      One anchor on the player's natural path + corroborating details: his sword
      planted upright beside him like a marker, his cape faded by the ash.
      No text explains him; the player supplies the rest. */
   {
     const g = new THREE.Group(); g.position.copy(FALLEN_POS); g.rotation.y = -Math.PI / 2 + 0.4;
-    const fallenMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0x8d939e, roughness: 0.85 });
     const capeMat = new THREE.MeshStandardMaterial({ color: 0x7a2a33, roughness: 0.95, side: THREE.DoubleSide });
-    const torso = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.34), fallenMat));
+    const torso = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.34), statueMat));
     torso.position.set(0, 0.2, 0); torso.rotation.set(Math.PI / 2 - 0.12, 0, 0.15); g.add(torso);
-    const helm = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), fallenMat));
+    const helm = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), statueMat));
     helm.position.set(0.12, 0.24, 0.62); helm.scale.y = 1.15; g.add(helm);
     const crest = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.3), capeMat));
     crest.position.set(0.12, 0.52, 0.6); crest.rotation.x = 0.5; g.add(crest);
-    const armL = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), fallenMat));
+    const armL = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), statueMat));
     armL.position.set(-0.72, 0.1, -0.1); armL.rotation.set(Math.PI / 2, 0, 0.9); g.add(armL);
-    const armR = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), fallenMat));
+    const armR = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), statueMat));
     armR.position.set(0.3, 0.09, -0.55); armR.rotation.set(Math.PI / 2 - 0.2, 0, -0.4); g.add(armR);
-    const legL = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), fallenMat));
+    const legL = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), statueMat));
     legL.position.set(-0.18, 0.12, -0.55); legL.rotation.set(Math.PI / 2, 0, 0.12); g.add(legL);
-    const legR = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), fallenMat));
+    const legR = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), statueMat));
     legR.position.set(0.2, 0.12, -0.5); legR.rotation.set(Math.PI / 2 - 0.35, 0, -0.2); g.add(legR);
     const cape = shadowed(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.05, 4, 4), capeMat));
     cape.position.set(0, 0.32, -0.25); cape.rotation.set(-Math.PI / 2 + 0.25, 0, 0.2); g.add(cape);
-    const steel = new THREE.MeshStandardMaterial({ color: 0x9aa6b5, roughness: 0.4, metalness: 0.75 });
-    const blade = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.025), steel));
+    const blade = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.025), storySteel));
     blade.position.set(0.75, 0.62, 0.35); blade.rotation.z = 0.1; g.add(blade);
-    const guard = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.06), steel));
+    const guard = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.06), storySteel));
     guard.position.set(0.72, 1.18, 0.35); guard.rotation.z = 0.1; g.add(guard);
     scene.add(g);
     colliders.push({ x: FALLEN_POS.x, z: FALLEN_POS.z, r: 1.0 });
@@ -488,10 +488,9 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
 
   /* a broken blade stuck in the ash beside the bonfire — someone rested here before */
   {
-    const steel = new THREE.MeshStandardMaterial({ color: 0x8f9aa8, roughness: 0.5, metalness: 0.7 });
-    const blade = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.02), steel));
+    const blade = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.02), storySteel));
     blade.position.set(4.7, 0.3, 25.4); blade.rotation.set(0.25, 0.4, 0.35); scene.add(blade);
-    const guard = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), steel));
+    const guard = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), storySteel));
     guard.position.set(4.86, 0.62, 25.32); guard.rotation.set(0.25, 0.4, 0.35); scene.add(guard);
   }
 
