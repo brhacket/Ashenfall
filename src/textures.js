@@ -46,15 +46,15 @@ export const TEX = {
       g.fillRect(Math.random() * w, Math.random() * h, s, s);
     }
     g.globalAlpha = 1;
-    const cells = 5, cell = w / cells;
+    const cells = 4, cell = w / cells;
     for (let ty = 0; ty < cells; ty++) for (let tx = 0; tx < cells; tx++) {
       const cx = tx * cell + cell / 2, cy = ty * cell + cell / 2;
-      const hw = cell / 2 - rnd(6, 13), hh = cell / 2 - rnd(6, 13);
-      const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(p => [p[0] + rnd(-9, 9), p[1] + rnd(-9, 9)]);
+      const hw = cell / 2 - rnd(14, 30), hh = cell / 2 - rnd(14, 30);
+      const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(p => [p[0] + rnd(-24, 24), p[1] + rnd(-24, 24)]);
       const cool = Math.random() < 0.14;
       const fill = cool
-        ? 'hsl(' + rnd(38, 48) + ',' + rnd(7, 13) + '%,' + rnd(50, 58) + '%)'
-        : 'hsl(' + rnd(34, 47) + ',' + rnd(15, 26) + '%,' + rnd(48, 61) + '%)';
+        ? 'hsl(' + rnd(38, 48) + ',' + rnd(7, 12) + '%,' + rnd(51, 57) + '%)'
+        : 'hsl(' + rnd(34, 47) + ',' + rnd(11, 20) + '%,' + rnd(50, 59) + '%)';
       const trace = (ox, oy) => {
         g.beginPath();
         g.moveTo(cx + pts[0][0] + ox, cy + pts[0][1] + oy);
@@ -113,7 +113,7 @@ export const TEX = {
       const off = (row % 2) * bw * 0.5;
       for (let col = -1; col < w / bw + 1; col++) {
         const x = col * bw + off + 3, y = row * bh + 3;
-        g.fillStyle = 'hsl(' + rnd(34, 46) + ',' + rnd(13, 23) + '%,' + rnd(46, 58) + '%)';
+        g.fillStyle = 'hsl(' + rnd(34, 46) + ',' + rnd(8, 16) + '%,' + rnd(47, 59) + '%)';
         g.fillRect(x, y, bw - 6, bh - 6);
         g.fillStyle = 'rgba(255,240,214,0.10)';
         g.fillRect(x, y, bw - 6, 4); // worn top edge catches light

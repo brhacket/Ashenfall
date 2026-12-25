@@ -9,7 +9,7 @@
 // like UI blips; layered, pitch-randomised one-shots sound like materials
 // being struck in a stone space.
 const SFX = {
-  ctx: null, master: null, comp: null, convolver: null, noiseBuf: null,
+  ctx: null, master: null, comp: null, convolver: null, noiseBuf: null, ambGain: null, _stepVar: 0,
   enabled: true, windStarted: false,
 
   init() {
@@ -67,14 +67,33 @@ const SFX = {
     }
   },
 
-  route(input, { pan = 0, wet = 0.16 } = {}) {
+  // Sidechain-style duck: impacts dip the ambience bus, then it recovers over
+  // ~0.4 s (300-500 ms releases avoid the pumping/seasick feel).
+  duck(amount = 0.6, release = 0.45) {
+    if (!this.ctx || !this.ambGain) return;
+    const t = this.ctx.currentTime;
+    const g = this.ambGain.gain;
+    if (g.cancelScheduledValues) g.cancelScheduledValues(t);
+    g.setTargetAtTime(Math.max(0.15, 1 - amount * 0.62), t, 0.015);
+    g.setTargetAtTime(1, t + 0.07, Math.max(0.08, release * 0.32));
+  },
+
+  route(input, { pan = 0, wet = 0.16, dist = null } = {}) {
     if (!this.ctx || !input) return input;
     let tail = input;
+    // Distance EQ: far sources lose their top end through air and stone.
+    if (dist != null && this.ctx.createBiquadFilter) {
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = Math.max(550, Math.min(15000, 15000 * Math.exp(-dist / 16)));
+      tail.connect(lp);
+      tail = lp;
+    }
     const p = Math.max(-1, Math.min(1, pan || 0));
     if (p && this.ctx.createStereoPanner) {
       const panner = this.ctx.createStereoPanner();
       panner.pan.value = p;
-      input.connect(panner);
+      tail.connect(panner);
       tail = panner;
     }
     tail.connect(this.master);
@@ -98,13 +117,16 @@ const SFX = {
     const lfoG = this.ctx.createGain(); lfoG.gain.value = 0.024;
     lfo.connect(lfoG); lfoG.connect(g.gain);
     src.connect(lp); lp.connect(g);
-    this.route(g, { wet: 0.28 });
+    this.ambGain = this.ctx.createGain(); this.ambGain.gain.value = 1;
+    g.connect(this.ambGain);
+    this.route(this.ambGain, { wet: 0.28 });
     src.start(); lfo.start();
   },
 
   noise(dur, filterType, f0, f1, vol, Q = 1, opts = {}) {
     if (!this.ctx || vol <= 0.001) return;
     const t = this.ctx.currentTime + (opts.delay || 0);
+    vol *= 0.9 + Math.random() * 0.2; // per-hit level wobble: no two hits identical
     const s = this.ctx.createBufferSource();
     s.buffer = this.noiseBuf;
     s.playbackRate.value = opts.rate ?? (0.75 + Math.random() * 0.55);
@@ -126,9 +148,13 @@ const SFX = {
     const t = this.ctx.currentTime + delay + (opts.delay || 0);
     const o = this.ctx.createOscillator();
     o.type = type;
-    o.frequency.setValueAtTime(Math.max(15, f0), t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(15, f1), t + dur);
+    // Acoustic variance: +-5% pitch / +-8% volume on repeated one-shots stops
+    // the machine-gun effect. Musical cues pass pitchLock to stay in tune.
+    const pf = opts.pitchLock ? 1 : 1 + (Math.random() - 0.5) * (opts.jitter ?? 0.10);
+    o.frequency.setValueAtTime(Math.max(15, f0 * pf), t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(15, f1 * pf), t + dur);
     const g = this.ctx.createGain();
+    if (!opts.pitchLock) vol *= 0.92 + Math.random() * 0.16;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, dur * 0.18));
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -169,13 +195,13 @@ const SFX = {
   windup(dist = 10, type = 'enemy', pan = 0, boss = false) {
     const v = this.volAt(dist, 1);
     if (v <= 0.015) return;
-    const o = { pan, wet: 0.2 };
+    const o = { pan, wet: 0.2, dist };
     // armour creak + cloth strain as the enemy raises the weapon
     this.noise(type === 'slam' ? 0.32 : 0.22, 'bandpass', 680, 1280, 0.13 * v, 4, { ...o, rate: 0.7 });
     this.noise(0.18, 'lowpass', 700, 260, 0.09 * v, 1, { ...o, rate: 0.9 });
     if (boss) {
-      this.tone('sawtooth', 58, 43, 0.38, 0.11 * v, 0, { wet: 0.25, pan });
-      this.tone('sawtooth', 87, 61, 0.3, 0.06 * v, 0.03, { wet: 0.25, pan });
+      this.tone('sawtooth', 58, 43, 0.38, 0.11 * v, 0, { wet: 0.25, pan, dist });
+      this.tone('sawtooth', 87, 61, 0.3, 0.06 * v, 0.03, { wet: 0.25, pan, dist });
     }
   },
 
@@ -206,6 +232,7 @@ const SFX = {
     const power = opts.power ?? (heavy ? 1.05 : 0.62);
     const pan = opts.pan || 0;
     const wet = opts.wet ?? 0.22;
+    if (heavy) this.duck(0.4, 0.4);
     // 1) attack transient (the "crack")
     this.noise(heavy ? 0.07 : 0.045, 'highpass', 2400, 4200, 0.4 * power, 1, { pan, wet: 0.1, rate: 1.2 });
     // 2) body of the impact (armour/cloth thud)
@@ -221,10 +248,11 @@ const SFX = {
 
   parry(opts = {}) {
     const pan = opts.pan || 0;
+    this.duck(0.85, 0.5);
     this.noise(0.05, 'highpass', 3200, 5200, 0.4, 1, { pan, wet: 0.1, rate: 1.3 });
     this.metal(0.42, 760, 0.95, { pan, wet: 0.5 });
     this.thump(0.28, 190, 60, 0.18, { pan, wet: 0.18 });
-    this.tone('sine', 1174, 1174, 1.0, 0.09, 0.015, { pan, wet: 0.55 });
+    this.tone('sine', 1174, 1174, 1.0, 0.09, 0.015, { pan, wet: 0.55, pitchLock: true });
   },
 
   stagger(opts = {}) {
@@ -239,6 +267,7 @@ const SFX = {
     if (!this.ctx) return;
     const power = Math.max(0.5, Math.min(1.35, (amount || 25) / 30));
     const pan = opts.pan || 0;
+    this.duck(0.5, 0.45);
     this.thump(0.55 * power, 138, 38, 0.22, { pan, wet: 0.14 });
     this.noise(0.15, 'lowpass', 1250, 210, 0.32 * power, 1, { pan, wet: 0.16, rate: 0.9 });
     this.noise(0.11, 'bandpass', 950, 340, 0.17 * power, 1.4, { pan, wet: 0.12, rate: 1.1 });
@@ -249,8 +278,8 @@ const SFX = {
 
   perfectDodge(opts = {}) {
     this.noise(0.38, 'bandpass', 520, 3200, 0.2, 1.2, { wet: 0.4, ...(opts.pan ? { pan: opts.pan } : {}) });
-    this.tone('sine', 1567, 1567, 0.22, 0.06, 0.02, { wet: 0.5 });
-    this.tone('sine', 2217, 2217, 0.3, 0.045, 0.07, { wet: 0.55 });
+    this.tone('sine', 1567, 1567, 0.22, 0.06, 0.02, { wet: 0.5, pitchLock: true });
+    this.tone('sine', 2217, 2217, 0.3, 0.045, 0.07, { wet: 0.55, pitchLock: true });
   },
 
   rollS() {
@@ -260,11 +289,14 @@ const SFX = {
 
   step(v = 1, opts = {}) {
     const o = { wet: 0.1, ...opts };
-    // heel tick + sole thud + a whisper of displaced ash/dust
-    this.noise(0.03, 'highpass', 1800, 2600, 0.05 * v, 1, { ...o, rate: 1.3 });
-    this.noise(0.08, 'lowpass', 400 + Math.random() * 220, 150, 0.1 * v, 1,
-      { ...o, rate: 0.75 + Math.random() * 0.5 });
-    this.noise(0.12, 'bandpass', 900, 500, 0.03 * v, 1, { ...o, delay: 0.02, rate: 1.1 });
+    // Round-robin takes (never the same variant twice in a row) plus jitter:
+    // heel tick + sole thud + a whisper of displaced ash/dust.
+    const variant = (this._stepVar = ((this._stepVar || 0) + 1) % 4);
+    const bp = [820, 940, 1080, 760][variant];
+    this.noise(0.03, 'highpass', 1800, 2600, 0.05 * v, 1, { ...o, rate: 1.2 + variant * 0.08 });
+    this.noise(0.08, 'lowpass', 400 + variant * 55 + Math.random() * 120, 150, 0.1 * v, 1,
+      { ...o, rate: 0.8 + variant * 0.07 + Math.random() * 0.2 });
+    this.noise(0.12, 'bandpass', bp, 500, 0.03 * v, 1, { ...o, delay: 0.02, rate: 1.05 });
   },
 
   // ---- ambient world events (scheduled from the game loop) ----
@@ -303,13 +335,13 @@ const SFX = {
   },
 
   drink() {
-    this.tone('sine', 620, 940, 0.3, 0.12, 0, { wet: 0.25 });
-    this.tone('sine', 830, 1240, 0.35, 0.1, 0.14, { wet: 0.25 });
+    this.tone('sine', 620, 940, 0.3, 0.12, 0, { wet: 0.25, pitchLock: true });
+    this.tone('sine', 830, 1240, 0.35, 0.1, 0.14, { wet: 0.25, pitchLock: true });
     this.noise(0.3, 'bandpass', 500, 900, 0.045, 2, { wet: 0.18 });
   },
-  heal() { this.tone('sine', 523, 784, 0.9, 0.06, 0, { wet: 0.4 }); },
-  pickup() { [880, 1174, 1568].forEach((f, i) => this.tone('sine', f, f, 0.5, 0.09, i * 0.07, { wet: 0.35 })); },
-  stain() { [660, 523, 392].forEach((f, i) => this.tone('sine', f, f * 0.98, 0.6, 0.1, i * 0.09, { wet: 0.4 })); },
+  heal() { this.tone('sine', 523, 784, 0.9, 0.06, 0, { wet: 0.4, pitchLock: true }); },
+  pickup() { [880, 1174, 1568].forEach((f, i) => this.tone('sine', f, f, 0.5, 0.09, i * 0.07, { wet: 0.35, pitchLock: true })); },
+  stain() { [660, 523, 392].forEach((f, i) => this.tone('sine', f, f * 0.98, 0.6, 0.1, i * 0.09, { wet: 0.4, pitchLock: true })); },
   lockS() { this.tone('square', 1250, 900, 0.06, 0.07, 0, { wet: 0.15 }); },
   deny() { this.tone('square', 150, 118, 0.08, 0.09, 0, { wet: 0.08 }); },
   pop(v = 1, opts = {}) { this.noise(0.04, 'bandpass', 1700, 1200, 0.1 * v, 2, { wet: 0.25, ...opts }); },
@@ -321,6 +353,7 @@ const SFX = {
   roar(big = true, opts = {}) {
     if (!this.ctx) return;
     const pan = opts.pan || 0;
+    this.duck(big ? 0.65 : 0.5, big ? 0.6 : 0.45);
     const t = this.ctx.currentTime;
     const shaper = this.ctx.createWaveShaper();
     const curve = new Float32Array(256);
@@ -343,6 +376,7 @@ const SFX = {
 
   slam(opts = {}) {
     const pan = opts.pan || 0;
+    this.duck(0.7, 0.5);
     this.thump(0.85, 104, 27, 0.55, { pan, wet: 0.32 });
     this.noise(0.42, 'lowpass', 1700, 95, 0.5, 1, { pan, wet: 0.3, rate: 0.8 });
     // stone debris ticks settling after the main impact
@@ -353,15 +387,15 @@ const SFX = {
   },
 
   deathSting() {
-    [98, 147, 185].forEach((f, i) => this.tone('sine', f, f * 0.97, 2.6, 0.17, i * 0.12, { wet: 0.5 }));
+    [98, 147, 185].forEach((f, i) => this.tone('sine', f, f * 0.97, 2.6, 0.17, i * 0.12, { wet: 0.5, pitchLock: true }));
     this.noise(2.2, 'bandpass', 300, 90, 0.1, 1, { wet: 0.4 });
   },
   victory() {
-    [261, 329, 392, 523, 659].forEach((f, i) => this.tone('sine', f, f, 3.2, 0.11, i * 0.13, { wet: 0.45 }));
-    this.tone('sine', 130, 130, 3.2, 0.15, 0.1, { wet: 0.3 });
+    [261, 329, 392, 523, 659].forEach((f, i) => this.tone('sine', f, f, 3.2, 0.11, i * 0.13, { wet: 0.45, pitchLock: true }));
+    this.tone('sine', 130, 130, 3.2, 0.15, 0.1, { wet: 0.3, pitchLock: true });
   },
   restChord() {
-    [196, 246, 294, 392, 587].forEach((f, i) => this.tone('sine', f, f, 2.6, 0.08, i * 0.08, { wet: 0.45 }));
+    [196, 246, 294, 392, 587].forEach((f, i) => this.tone('sine', f, f, 2.6, 0.08, i * 0.08, { wet: 0.45, pitchLock: true }));
   },
 };
 

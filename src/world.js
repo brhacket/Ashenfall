@@ -23,14 +23,14 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x5f97d6) },
-        mid: { value: new THREE.Color(0xf6a18e) },
-        hor: { value: new THREE.Color(0xffcf9a) },
+        top: { value: new THREE.Color(0x4f83c4) },
+        mid: { value: new THREE.Color(0xf49a8e) },
+        hor: { value: new THREE.Color(0xffc98f) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
         void main(){ float h = normalize(vP).y;
-          vec3 c = h > 0.18 ? mix(mid, top, smoothstep(0.18, 0.75, h)) : mix(hor, mid, smoothstep(-0.08, 0.18, h));
+          vec3 c = h > 0.18 ? mix(mid, top, smoothstep(0.10, 0.55, h)) : mix(hor, mid, smoothstep(-0.08, 0.18, h));
           gl_FragColor = vec4(c, 1.0); }`,
     })
   );
@@ -54,7 +54,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     scene.add(stars);
   }
 
-  const moonDir = new THREE.Vector3(-0.60, 0.27, -0.68).normalize(); // sun ~16 deg up: long golden-hour shadows
+  const moonDir = new THREE.Vector3(-0.62, 0.26, 0.60).normalize(); // sun ~16 deg up in the WSW: raking warm light on the facade, long shadows across the court
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(24, 24),
     new THREE.MeshBasicMaterial({ color: 0xffe3a8, fog: false, toneMapped: false }));
   moon.material.color.multiplyScalar(2.4);
@@ -92,8 +92,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0xc7d4ea, 0x8a7c4c, 0.85));
-  const moonLight = new THREE.DirectionalLight(0xffab5e, 2.85);
+  scene.add(new THREE.HemisphereLight(0x8fb4e8, 0x6e5a38, 0.78));
+  const moonLight = new THREE.DirectionalLight(0xff9a4d, 3.0);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -103,7 +103,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonLight.shadow.intensity = 0.82;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
-  scene.add(new THREE.AmbientLight(0xffd9b8, 0.25));
+  scene.add(new THREE.AmbientLight(0xbdd0f0, 0.16));
 
   let volumetrics;
   try {
@@ -116,14 +116,14 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   /* ---------- shared materials ---------- */
   // Texture carries the colour (near-white tints) — the old dark blue-grey
   // tiles multiplied by beige tints were the muddy mauve bathroom look.
-  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 18, 18), color: 0xffffff, roughness: 0.96, metalness: 0.0, bumpMap: rep(TEX.floor, 18, 18), bumpScale: 0.5 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 18, 18), color: 0xd9c6a8, roughness: 0.96, metalness: 0.0, bumpMap: rep(TEX.floor, 18, 18), bumpScale: 0.5 });
   const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.ground, 70, 70), color: 0xffffff, roughness: 1 });
-  const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), color: 0xffffff, roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.6 });
-  const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xcbbda3, roughness: 0.97 });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.9, flatShading: true });
+  const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), color: 0xf2f4ff, roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.6 });
+  const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xa89880, roughness: 0.97 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3a4a68, roughness: 0.9, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.95 });
   const barkMat = new THREE.MeshStandardMaterial({ map: TEX.bark, color: 0x9a7a58, roughness: 1 });
-  const statueMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 2), color: 0xd8cdb8, roughness: 0.9 });
+  const statueMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 2), color: 0xcac2b2, roughness: 0.9 });
 
   const shadowed = m => { m.castShadow = true; m.receiveShadow = true; return m; };
   const box = (w, h, d, mat, x, y, z, ry = 0) => {
@@ -412,7 +412,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     };
 
     // One blade: tapered, forward-curved plane; gradient baked into vertex colour.
-    const bladeBase = new THREE.PlaneGeometry(0.1, 0.58, 1, 3);
+    const bladeBase = new THREE.PlaneGeometry(0.13, 0.58, 1, 3);
     bladeBase.translate(0, 0.29, 0);
     {
       const p = bladeBase.attributes.position;
@@ -421,14 +421,14 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         const yy = p.getY(i) / 0.58;
         p.setX(i, p.getX(i) * (1 - yy * 0.85)); // taper to a point
         p.setZ(i, yy * yy * 0.16); // curve forward
-        const v = 0.40 + yy * 0.78; // dark root -> bright tip
+        const v = 0.33 + yy * 0.85; // dark root -> bright tip
         cols[i * 3] = v; cols[i * 3 + 1] = v; cols[i * 3 + 2] = v;
       }
       bladeBase.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       bladeBase.computeVertexNormals();
     }
-    const clumpGeos = []; // 7 blades merged into one instanced clump
-    for (let j = 0; j < 7; j++) {
+    const clumpGeos = []; // 9 blades merged into one instanced clump
+    for (let j = 0; j < 9; j++) {
       const g2 = bladeBase.clone();
       const a = rnd(0, Math.PI * 2), rr = Math.sqrt(Math.random()) * 0.1;
       const m4b = new THREE.Matrix4().compose(
@@ -455,7 +455,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     const grassCount = mobile ? 1700 : 3600;
     const clumps = new THREE.InstancedMesh(clumpGeo, grassMat, grassCount);
     clumps.frustumCulled = false;
-    const grassPalette = [0x91bd59, 0x91bd59, 0x79c05a, 0x79c05a, 0x86b457, 0xbfb755, 0x5f8f46];
+    const grassPalette = [0x5f9e4a, 0x6fae52, 0x4e8a3e, 0x5f9e4a, 0x79c05a, 0x91bd59, 0xbfb755];
     {
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
       let placed = 0, guard = 0;
@@ -492,14 +492,14 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     /* ----- flowers: small voxel heads at grass height, one colour per patch ----- */
     const flowerData = [];
     for (const p of flowerPatches) {
-      const n = mobile ? 9 : 16;
+      const n = mobile ? 12 : 22;
       for (let i = 0; i < n; i++) {
         const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * rnd(0.6, 1.7);
         const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r * 0.8;
         if (!clearOfProps(x, z, 0.15)) continue;
         const col = new THREE.Color(Math.random() < 0.82 ? p.c : 0xf0e7d3);
         col.offsetHSL(rnd(-0.015, 0.015), rnd(-0.04, 0.04), rnd(-0.04, 0.04));
-        flowerData.push({ x, z, s: rnd(0.85, 1.35), ry: rnd(0, Math.PI * 2), tilt: rnd(-0.14, 0.14), color: col });
+        flowerData.push({ x, z, s: rnd(0.95, 1.5), ry: rnd(0, Math.PI * 2), tilt: rnd(-0.14, 0.14), color: col });
       }
     }
     const xg = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => {

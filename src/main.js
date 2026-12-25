@@ -74,8 +74,8 @@ $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf2c9a4);
-scene.fog = new THREE.FogExp2(0xf0bd94, 0.0062);
+scene.background = new THREE.Color(0xf6bf8f);
+scene.fog = new THREE.FogExp2(0xf3b47e, 0.0052);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
@@ -587,7 +587,7 @@ function damagePlayer(amount, fromPos, opts = {}) {
     tmpV.multiplyScalar(opts.kb || 5);
     player.kb.add(tmpV);
   }
-  SFX.hurt(amount, { pan: panForWorldPos(fromPos) });
+  SFX.hurt(amount, { pan: panForWorldPos(fromPos), dist: distXZ(entPos(player), fromPos) });
   player.state = 'hurt';
   player.stateT = 0;
   player.anim.attack = null;
@@ -623,7 +623,7 @@ function damageEnemy(ent, amt, heavy, hitPos, fromDir, opts = {}) {
   spawnBurst(hitPos, 0xfff1cf, heavy ? 8 : 4, heavy ? 3.2 : 2.2, 0.3, 3, 0.045, fromDir || null);
   if (!opts.quiet) {
     const cue = audioCueFor(ent, 1);
-    SFX.hit(heavy, { pan: cue.pan, power: (heavy ? 1.05 : 0.62) * (staggered ? 1.25 : 1) });
+    SFX.hit(heavy, { pan: cue.pan, dist: cue.dist, power: (heavy ? 1.05 : 0.62) * (staggered ? 1.25 : 1) });
   }
   ent.anim.flash = 1;
   ent.anim.hurt = 1;
@@ -692,7 +692,7 @@ function addSouls(n, pos) {
 }
 function parrySuccess(ent) {
   const cue = audioCueFor(ent);
-  SFX.parry({ pan: cue.pan });
+  SFX.parry({ pan: cue.pan, dist: cue.dist });
   hitstopT = 0.1;
   shake += 0.5;
   fovKick = Math.max(fovKick, 4);
@@ -747,7 +747,7 @@ function doStrike(ent) {
   facingVec(ent, tmpV);
   const toPlayerCos = d > 0.001 ? ((pp.x - ep.x) / d) * tmpV.x + ((pp.z - ep.z) / d) * tmpV.z : 1;
   if (ent.anim.attack && ent.anim.attack.type === 'slam' && ent.isBoss) {
-    SFX.slam({ pan: audioCueFor(ent).pan });
+    SFX.slam(audioCueFor(ent));
     shake += 0.55;
     camPunch = Math.max(camPunch, 0.7);
     facingVec(ent, tmpV2);
@@ -974,7 +974,7 @@ function updateEnemy(ent, dt) {
         A.attack = null;
         A.tele = false;
         resolveCollisions(ep, ent.radius);
-        SFX.slam({ pan: audioCueFor(ent).pan });
+        SFX.slam(audioCueFor(ent));
         shake += 0.55;
         camPunch = Math.max(camPunch, 0.65);
         tmpV.copy(ep); tmpV.y = 0.25;
@@ -1591,11 +1591,14 @@ function updateCamera(dt) {
     tmpV2.lerp(tmpV3, 0.38);
   }
   if (shake > 0.002) {
-    // layered sine noise: directional-feeling rumble instead of white jitter
+    // Trauma-based shake: amplitude = trauma^2 (clamped), so small knocks stay
+    // subtle and stacked punishment caps out — layered sines, not white jitter.
+    const shCap = Math.min(shake, 1.15);
+    const shA = shCap * shCap;
     const st = rawTime * 52;
-    tmpV2.x += (Math.sin(st * 1.31) + Math.sin(st * 2.73) * 0.55) * shake * 0.16;
-    tmpV2.y += Math.sin(st * 1.73 + 1.3) * shake * 0.13 - camPunch * 0.16;
-    tmpV2.z += Math.cos(st * 1.13 + 0.6) * shake * 0.14;
+    tmpV2.x += (Math.sin(st * 1.31) + Math.sin(st * 2.73) * 0.55) * shA * 0.30;
+    tmpV2.y += Math.sin(st * 1.73 + 1.3) * shA * 0.24 - camPunch * 0.16;
+    tmpV2.z += Math.cos(st * 1.13 + 0.6) * shA * 0.26;
   }
   camera.lookAt(tmpV2);
 
@@ -2029,7 +2032,7 @@ function loop() {
       if (idx !== ent._stepIdx) {
         ent._stepIdx = idx;
         const cue = audioCueFor(ent, ent.isBoss ? 1.5 : 0.75);
-        if (cue.dist < 26) SFX.step(cue.vol * (ent.isBoss ? 1.5 : 1), { pan: cue.pan, wet: 0.16 });
+        if (cue.dist < 26) SFX.step(cue.vol * (ent.isBoss ? 1.5 : 1), { pan: cue.pan, dist: cue.dist, wet: 0.16 });
       }
     }
     // ambient world events: water drips, rats in the rubble, chains in the

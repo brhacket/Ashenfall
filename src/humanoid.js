@@ -56,7 +56,7 @@ export function attackPose(type, t, flip = 1) {
     let kneeRX = lerp(lerp(base.kneeRX, 0.42, w), 0.22, s);
     let kneeLX = lerp(lerp(base.kneeLX, 0.28, w), 0.5, s);
     let bodyDY = lerp(lerp(0, -0.08, w), -0.025, s);
-    let scaleY = lerp(lerp(1, 0.945, w), 1.045, s);
+    let scaleY = lerp(lerp(1, 0.92, w), 1.07, s);
     x = settle(x, base.x, r); z = settle(z, base.z, r); ty = settle(ty, 0, r); tx = settle(tx, base.tx, r);
     armLX = settle(armLX, base.armLX, r); armLZ = settle(armLZ, base.armLZ, r);
     elbowRX = settle(elbowRX, base.elbowRX, r); elbowLX = settle(elbowLX, base.elbowLX, r); wristX = settle(wristX, base.wristX, r);
@@ -116,7 +116,7 @@ export function attackPose(type, t, flip = 1) {
   kneeLX = settle(kneeLX, base.kneeLX, r);
   let bodyDY = lerp(lerp(0, -0.09 * power, w), 0.015 * power, s);
   bodyDY = settle(bodyDY, 0, r);
-  let scaleY = lerp(lerp(1, 0.94, w), 1 + 0.055 * power, s);
+  let scaleY = lerp(lerp(1, 0.905, w), 1 + 0.085 * power, s);
   scaleY = settle(scaleY, 1, r);
 
   return {
@@ -597,7 +597,7 @@ export function animateHumanoid(ent, dt, time) {
     armRZ -= hit * hitSide * 0.16; armLZ += hit * hitSide * 0.18;
     elbowRX -= hit * 0.28; elbowLX -= hit * 0.2;
     kneeRX += hit * 0.14; kneeLX += hit * 0.1;
-    bodyY -= hit * 0.045; scaleY *= 1 - hit * 0.04; scaleXZ *= 1 + hit * 0.018;
+    bodyY -= hit * 0.06; scaleY *= 1 - hit * 0.075; scaleXZ *= 1 + hit * 0.045;
     capeExtraSway += hit * hitSide * 0.12;
   }
 
@@ -655,7 +655,7 @@ export function animateHumanoid(ent, dt, time) {
     armRX = -0.9 - 0.25 * tuck; armLX = -0.75 - 0.2 * tuck;
     elbowRX = -1.28 - 0.35 * tuck; elbowLX = -1.08 - 0.3 * tuck;
     torsoX = 0.32 + 0.22 * tuck; torsoZ = 0.08 * tuck; headX = 0.3 + 0.2 * tuck;
-    bodyY -= 0.07 * tuck; wristX = 0.45 * tuck; scaleY *= 1 - 0.055 * tuck; scaleXZ *= 1 + 0.025 * tuck;
+    bodyY -= 0.07 * tuck; wristX = 0.45 * tuck; scaleY *= 1 - 0.085 * tuck; scaleXZ *= 1 + 0.05 * tuck;
     capeLift = 0.45 * tuck;
   } else {
     // CRITICAL: wrap before damping. Damping from 2PI toward 0 the long way
@@ -664,6 +664,22 @@ export function animateHumanoid(ent, dt, time) {
     rig.rollG.rotation.y = 0;
     rig.rollG.rotation.z = damp(rig.rollG.rotation.z, 0, 16, dt);
     rig.rollG.position.y = damp(rig.rollG.position.y, 0.62, 20, dt);
+  }
+
+  // ---- elastic squash spring (volume-preserving; X compensates Y) ----
+  // Impulses on hurt onset and roll-exit landing; the underdamped oscillator
+  // gives squash -> overshoot stretch -> settle, the classic weight cue.
+  {
+    const prevHurt = ent._sqPrevHurt || 0;
+    if (A.hurt > 0.9 && prevHurt <= 0.9) ent._sqV = (ent._sqV || 0) - 1.3;
+    ent._sqPrevHurt = A.hurt || 0;
+    if (ent._wasRolling && !rolling) ent._sqV = (ent._sqV || 0) - 0.85; // landing absorption
+    ent._wasRolling = rolling;
+    const sqAcc = -95 * (ent._sq || 0) - 7 * (ent._sqV || 0);
+    ent._sqV = (ent._sqV || 0) + sqAcc * dt;
+    ent._sq = clamp((ent._sq || 0) + ent._sqV * dt, -0.16, 0.16);
+    scaleY *= 1 + ent._sq;
+    scaleXZ *= 1 - ent._sq * 0.55;
   }
 
   // ---- damped joint layer (the smoothness layer) ----
