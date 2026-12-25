@@ -329,7 +329,7 @@ function makeBlobShadow(ent, opacity) {
 }
 makeBlobShadow(player, 0.5);
 for (const e of enemies) makeBlobShadow(e, e.isBoss ? 0.58 : 0.5);
-world.fxObjects.push(lockMarker, stainGroup);
+world.fxObjects.push(lockMarker);
 let playerTrail, bossTrail;
 try {
   playerTrail = new SwordTrail(scene, 0xbfd4ff, 0.8, world.fxObjects);
@@ -373,6 +373,7 @@ const stainGroup = new THREE.Group();
   stainGroup.position.y = 0.04;
   stainGroup.visible = false;
   scene.add(stainGroup);
+world.fxObjects.push(stainGroup);
 }
 let stain = null;
 
