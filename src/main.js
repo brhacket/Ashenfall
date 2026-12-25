@@ -69,23 +69,23 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.13;
 $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0e18);
-scene.fog = new THREE.FogExp2(0x111827, 0.0125);
+scene.fog = new THREE.FogExp2(0x141c2c, 0.0112);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.14; // night: env reflections stay as a whisper, fire/moonlight do the work
-const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.38);
+if ('environmentIntensity' in scene) scene.environmentIntensity = 0.22; // night: env reflections stay a whisper, fire/moonlight do the work
+const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.52);
 rimLight.position.set(-18, 9, -30);
 scene.add(rimLight);
-const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.16);
+const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.24);
 bounceLight.position.set(14, 4, 22);
 scene.add(bounceLight);
 
@@ -275,6 +275,15 @@ const ENEMY_DEFS = {
   brute: { hp: 170, dmg: 25, speed: 3.1, range: 3.0, souls: 260, poise: 110, aggroR: 14, radius: 0.62, dur: 1.14, scale: 1.14 },
   boss: { hp: 1050, dmg: 27, speed: 4.6, range: 3.7, souls: 4000, poise: 230, aggroR: 16, radius: 0.85, dur: 1.0, scale: 1.22 },
 };
+const TELE_GEO = (() => {
+  const flat = g => { g.rotateX(-Math.PI / 2); return g; };
+  return {
+    sector: flat(new THREE.RingGeometry(0.5, 1, 40, 1, -Math.PI / 2 - 1.0, 2.0)),
+    sweep: flat(new THREE.RingGeometry(0.4, 1, 48, 1, -Math.PI / 2 - 1.45, 2.9)),
+    circle: flat(new THREE.CircleGeometry(1, 36)),
+  };
+})();
+
 function createEnemy(kind, x, z, facingY) {
   const def = ENEMY_DEFS[kind];
   const isBoss = kind === 'boss';
@@ -304,6 +313,19 @@ function createEnemy(kind, x, z, facingY) {
     leapFrom: new THREE.Vector3(), leapTo: new THREE.Vector3(),
     anim: freshAnim(isBoss ? { dormant: 1 } : {}), walkPhase: rnd(0, 6), moveBlend: 0,
   };
+  // fiery ground telegraph: readable windups make hard attacks fair
+  const teleMat = new THREE.MeshBasicMaterial({
+    transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  teleMat.color.setRGB(2.0, 0.55, 0.14);
+  const tele = new THREE.Mesh(TELE_GEO.sector, teleMat);
+  tele.position.y = 0.055;
+  tele.renderOrder = 3;
+  tele.visible = false;
+  scene.add(tele);
+  world.fxObjects.push(tele);
+  ent.teleMesh = tele;
   if (isBoss) {
     const bl = new THREE.PointLight(0xff6a26, 0, 14, 2);
     bl.position.set(0, 2.2, 0);
@@ -412,6 +434,7 @@ let fovKick = 0;
 let hurtFlashT = 0;
 let perfectDodgeCd = 0;
 let crackleT = 0;
+let ambT = 2.2; // next ambient world event (drip / rat / chain / stone)
 let suppressLockPause = false;
 let lastDenyT = 0;
 
@@ -543,9 +566,9 @@ function damagePlayer(amount, fromPos, opts = {}) {
   hurtFlashT = 1;
   const heavyHit = amount >= 30 || (opts.kb || 0) >= 6.5;
   shake += heavyHit ? 0.62 : 0.42;
-  hitstopT = Math.max(hitstopT, heavyHit ? 0.06 : 0.028);
-  fovKick = heavyHit ? -3.5 : -2;
-  camPunch = Math.max(camPunch, heavyHit ? 1 : 0.55);
+  hitstopT = Math.max(hitstopT, heavyHit ? 0.04 : 0.018);
+  fovKick = heavyHit ? -3 : -1.6;
+  camPunch = Math.max(camPunch, heavyHit ? 0.75 : 0.4);
   tmpV.set(entPos(player).x - fromPos.x, 0, entPos(player).z - fromPos.z);
   if (tmpV.lengthSq() > 0.0001) {
     tmpV.normalize(); // unit knock direction (source -> player)
@@ -670,7 +693,7 @@ function addSouls(n, pos) {
 function parrySuccess(ent) {
   const cue = audioCueFor(ent);
   SFX.parry({ pan: cue.pan });
-  hitstopT = 0.13;
+  hitstopT = 0.1;
   shake += 0.5;
   fovKick = Math.max(fovKick, 4);
   camPunch = Math.max(camPunch, 1);
@@ -757,6 +780,42 @@ function startWake(ent) {
 }
 
 const WINDUP_END = { light: 0.35, heavy: 0.55, enemy: 0.5, sweep: 0.45, slam: 0.62 };
+
+function updateTelegraphs() {
+  for (const ent of enemies) {
+    const m = ent.teleMesh;
+    if (!m) continue;
+    const atk = ent.anim.attack;
+    const isLeap = ent.isBoss && ent.state === 'leap';
+    const active = ent.alive && ((ent.state === 'attack' && atk) || isLeap);
+    m.visible = !!active;
+    if (!active) continue;
+    const ep = entPos(ent);
+    if (isLeap) {
+      m.geometry = TELE_GEO.circle;
+      m.position.set(ent.leapTo.x, 0.055, ent.leapTo.z);
+      m.rotation.set(0, 0, 0);
+      const r = 3.4;
+      m.scale.set(r, 1, r);
+      m.material.opacity = 0.22 + Math.sin(rawTime * 18) * 0.08;
+      continue;
+    }
+    const wEnd = (WINDUP_END[atk.type] ?? 0.4) * atk.dur;
+    const sAt = (STRIKE_AT[atk.type] ?? 0.55) * atk.dur;
+    const wind = clamp(atk.t / Math.max(0.001, wEnd), 0, 1);
+    const afterStrike = atk.t > sAt ? Math.max(0, 1 - (atk.t - sAt) / 0.14) : 0;
+    const front = atk.type === 'slam' ? 1.15 : 0.3;
+    m.position.set(ep.x + Math.sin(ent.facing) * front, 0.055, ep.z + Math.cos(ent.facing) * front);
+    m.rotation.set(0, ent.facing, 0);
+    m.geometry = atk.type === 'slam' ? TELE_GEO.circle : (atk.type === 'sweep' ? TELE_GEO.sweep : TELE_GEO.sector);
+    const baseR = atk.type === 'slam' ? 3.3 : ent.range + 0.55;
+    const r = baseR * (atk.type === 'slam' ? (0.82 + 0.18 * wind) : 1);
+    m.scale.set(r, 1, r);
+    const strength = ent.isBoss ? 1 : 0.65;
+    m.material.opacity = clamp((0.1 + 0.34 * wind + afterStrike * 0.3) * strength, 0, 0.85);
+    m.material.color.setRGB(1.6 + afterStrike * 0.9, 0.5 - wind * 0.18 + afterStrike * 0.2, 0.13);
+  }
+}
 function updateEnemy(ent, dt) {
   const A = ent.anim;
   const ep = entPos(ent), pp = entPos(player);
@@ -1091,7 +1150,7 @@ function playerStrikeHit() {
     anyHit = true;
   }
   if (anyHit) {
-    hitstopT = Math.max(hitstopT, heavy ? 0.085 : 0.05);
+    hitstopT = Math.max(hitstopT, heavy ? 0.06 : 0.035);
     shake += heavy ? 0.34 : 0.13;
     camPunch = Math.max(camPunch, heavy ? 0.85 : 0.4);
   } else if (p.rig.swordTip) {
@@ -1919,6 +1978,7 @@ function loop() {
   if (gameState === 'playing') {
     updatePlayer(dt);
     for (const ent of enemies) updateEnemy(ent, dt);
+    updateTelegraphs();
     separationPass();
     updateLockMarker(dt);
     updatePrompt();
@@ -1950,10 +2010,46 @@ function loop() {
   gradePass.uniforms.uTime.value = rawTime;
   updateFloaters(rawDt);
 
-  // bonfire crackle
-  if (gameState === 'playing' && distXZ(entPos(player), BONFIRE_POS) < 8) {
+  // fire crackle from the nearest brazier/bonfire flame
+  if (gameState === 'playing') {
     crackleT -= rawDt;
-    if (crackleT <= 0) { crackleT = rnd(0.06, 0.5); SFX.pop(); }
+    if (crackleT <= 0) {
+      crackleT = rnd(0.08, 0.45);
+      let best = null, bestD = 1e9;
+      for (const f of world.flames) {
+        const d = distXZ(entPos(player), f.group.position);
+        if (d < bestD) { bestD = d; best = f; }
+      }
+      if (best && bestD < 18) SFX.pop(SFX.volAt(bestD, 1.15), { pan: panForWorldPos(best.group.position) });
+    }
+    // enemy footsteps — heavy boots carry across the stone
+    for (const ent of enemies) {
+      if (!ent.alive || ent.anim.speed < 1.4) continue;
+      const idx = Math.floor((ent.walkPhase || 0) / Math.PI);
+      if (idx !== ent._stepIdx) {
+        ent._stepIdx = idx;
+        const cue = audioCueFor(ent, ent.isBoss ? 1.5 : 0.75);
+        if (cue.dist < 26) SFX.step(cue.vol * (ent.isBoss ? 1.5 : 1), { pan: cue.pan, wet: 0.16 });
+      }
+    }
+    // ambient world events: water drips, rats in the rubble, chains in the
+    // wind, stone settling — the arena talks between fights
+    ambT -= rawDt;
+    if (ambT <= 0) {
+      ambT = rnd(1.4, 4.2);
+      const pp = entPos(player);
+      const ang = rnd(0, Math.PI * 2), dist = rnd(5, 17);
+      const pos = {
+        x: clamp(pp.x + Math.sin(ang) * dist, -35, 35),
+        z: clamp(pp.z + Math.cos(ang) * dist, -35, 35)
+      };
+      const pan = panForWorldPos(pos);
+      const roll = Math.random();
+      if (roll < 0.34) SFX.drip(pan, SFX.volAt(dist, 0.95));
+      else if (roll < 0.58) SFX.rat(pan, SFX.volAt(dist, 0.85));
+      else if (roll < 0.72) SFX.chain(pan, SFX.volAt(dist, 0.55));
+      else SFX.stoneSettle(pan, SFX.volAt(dist, 0.85));
+    }
   }
   // bloodstain pulse
   if (stainGroup.visible) {

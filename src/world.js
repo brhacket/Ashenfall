@@ -22,7 +22,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       uniforms: {
         top: { value: new THREE.Color(0x03050d) },
         mid: { value: new THREE.Color(0x0d1322) },
-        hor: { value: new THREE.Color(0x241f2c) },
+        hor: { value: new THREE.Color(0x2e2836) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
@@ -65,8 +65,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(moonGlow);
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0x5f7398, 0x191009, 0.34));
-  const moonLight = new THREE.DirectionalLight(0xaebfff, 1.5);
+  scene.add(new THREE.HemisphereLight(0x6d82a8, 0x241a10, 0.52));
+  const moonLight = new THREE.DirectionalLight(0xaebfff, 1.85);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -76,7 +76,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonLight.shadow.intensity = 0.92;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
-  scene.add(new THREE.AmbientLight(0x1c2233, 0.18));
+  scene.add(new THREE.AmbientLight(0x273044, 0.32));
 
   let volumetrics;
   try {
@@ -87,8 +87,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
 
   /* ---------- shared materials ---------- */
-  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), color: 0x8f96a0, roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
-  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 55, 55), color: 0x565d68, roughness: 1 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), color: 0xa7adb6, roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
+  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 55, 55), color: 0x6b7280, roughness: 1 });
   const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.8 });
   const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0x9aa0aa, roughness: 0.97 });
   const slateMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.9, flatShading: true });
@@ -111,7 +111,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(slab);
   // lighter worn center court medallion path (boss approach)
   const path = new THREE.Mesh(new THREE.PlaneGeometry(9, 52),
-    new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 1.4, 8), color: 0x858b96, roughness: 0.9 }));
+    new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 1.4, 8), color: 0x9aa1ab, roughness: 0.9 }));
   path.rotation.x = -Math.PI / 2; path.position.set(0, 0.015, -4); path.receiveShadow = true;
   scene.add(path);
 
@@ -547,7 +547,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         p.scale.x = 1 - flick * 0.35;
       }
       if (f.glow) f.glow.material.opacity = 0.3 + flick * 0.5;
-      if (f.pool) f.pool.material.opacity = 0.15 + flick * 0.22;
+      if (f.pool) f.pool.material.opacity = 0.2 + flick * 0.26;
       if (f.light) f.light.intensity = f.base * (0.9 + flick * 1.1);
       if (f.swordMat) f.swordMat.emissiveIntensity = 1.35 + Math.sin(time * 2.4) * 0.4 + flick;
     }
