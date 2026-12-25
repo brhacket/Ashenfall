@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEX, rep } from './textures.js';
+import { TEX } from './textures.js';
 import { makeBlobTexture } from './fx.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -36,68 +36,15 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
   addBlob(-3.8, 25.3, 2.4, 0.45); // barrel cluster
   addBlob(5.1, 26.4, 2.6, 0.45); // crates
 
-  /* ---------- wet stone puddles ----------
-     Painted irregular alpha blobs (soft damp halo, streaked interior) on a
-     dark, fairly rough material with almost no environment reflection.
-     The previous flat-shaded discs read as white plastic sheets under the
-     moon; these read as water-darkened stone with a faint sheen. */
+  /* ---------- rippling puddle water ----------
+     A small custom fresnel shader instead of a lit disc: view-dependent
+     sky reflection (bright at grazing angles, deep stone-coloured straight
+     down), noise-perturbed normals animated over time so the surface
+     ripples and breaks up sun glints, and a noise-wobbled soft alpha edge.
+     This is what stops water reading as a flat plastic sheet. */
+  const puddleMats = [];
   {
-    function makePuddleTexture(seed) {
-      const c = document.createElement('canvas');
-      c.width = c.height = 256;
-      const g = c.getContext('2d');
-      const blobPath = r => {
-        g.beginPath();
-        const n = 30;
-        for (let i = 0; i <= n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          const wob = 1 + Math.sin(a * 3 + seed * 7.1) * 0.17 + Math.sin(a * 5 + seed * 13.7) * 0.1 + Math.sin(a * 9 + seed * 3.3) * 0.05;
-          const x = 128 + Math.cos(a) * r * wob, y = 128 + Math.sin(a) * r * 0.82 * wob;
-          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-        }
-        g.closePath();
-      };
-      g.clearRect(0, 0, 256, 256);
-      // soft halo that fades into the stone
-      blobPath(124);
-      g.save(); g.clip();
-      const grad = g.createRadialGradient(128, 128, 10, 128, 128, 126);
-      grad.addColorStop(0, 'rgba(17,23,33,0.96)');
-      grad.addColorStop(0.55, 'rgba(13,18,27,0.9)');
-      grad.addColorStop(0.85, 'rgba(10,14,22,0.45)');
-      grad.addColorStop(1, 'rgba(10,14,22,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 256, 256);
-      // darker core
-      blobPath(88);
-      g.fillStyle = 'rgba(6,9,15,0.4)';
-      g.fill();
-      // faint light streaks + grit inside the water
-      for (let i = 0; i < 26; i++) {
-        const x = rnd(30, 226), y = rnd(30, 226), len = rnd(8, 42);
-        g.strokeStyle = `rgba(165,185,215,${rnd(0.03, 0.09)})`;
-        g.lineWidth = rnd(0.6, 2);
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y + rnd(-4, 4)); g.stroke();
-      }
-      for (let i = 0; i < 500; i++) {
-        g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.16)' : 'rgba(180,195,220,0.05)';
-        g.fillRect(rnd(14, 242), rnd(14, 242), rnd(0.6, 2.2), rnd(0.6, 2.2));
-      }
-      g.restore();
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    }
-    const puddleMats = [1, 2, 3].map(seed => {
-      const tex = makePuddleTexture(seed);
-      return new THREE.MeshStandardMaterial({
-        map: tex, transparent: true, roughness: 0.52, metalness: 0.0, envMapIntensity: 0.04,
-        bumpMap: tex, bumpScale: 0.05, depthWrite: false,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-      });
-    });
-    const pg = new THREE.CircleGeometry(1, 40);
+    const pg = new THREE.CircleGeometry(1, 48);
     pg.rotateX(-Math.PI / 2);
     const spots = [
       [-5, 4, 2.6, 1.7], [6, -3, 3.4, 2.2], [-3, -14, 2.2, 1.5], [9, 14, 2.8, 1.9],
@@ -105,11 +52,68 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
       [-8, -22, 2.2, 1.4], [16, 6, 1.9, 1.3],
     ];
     spots.forEach(([x, z, sx, sz], i) => {
-      const p = new THREE.Mesh(pg, puddleMats[i % 3]);
+      const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uSeed: { value: i * 7.31 + 1.7 },
+          uSunDir: { value: moonDir.clone() },
+          uSky: { value: new THREE.Color(0x6fa5d8) },
+          uHorizon: { value: new THREE.Color(0xd9e6f0) },
+          uDeep: { value: new THREE.Color(0x2c3844) },
+          uSun: { value: new THREE.Color(0xffe9bd) },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          varying vec3 vWorld;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorld = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime, uSeed;
+          uniform vec3 uSunDir, uSky, uHorizon, uDeep, uSun;
+          varying vec2 vUv;
+          varying vec3 vWorld;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+                       mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+          }
+          float heightAt(vec2 p) { return noise(p) * 0.65 + noise(p * 2.7 + 13.1) * 0.35; }
+          void main() {
+            vec2 p = vWorld.xz * 1.35 + uSeed * 17.0;
+            vec2 flow = vec2(uTime * 0.06, uTime * 0.043);
+            float h = heightAt(p + flow);
+            float hx = heightAt(p + flow + vec2(0.09, 0.0));
+            float hz = heightAt(p + flow + vec2(0.0, 0.09));
+            vec3 N = normalize(vec3(-(hx - h) * 2.6, 1.0, -(hz - h) * 2.6));
+            vec3 V = normalize(cameraPosition - vWorld);
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.82 + 0.07;
+            vec3 R = reflect(-V, N);
+            vec3 sky = mix(uHorizon, uSky, smoothstep(0.02, 0.65, R.y));
+            vec3 col = mix(uDeep, sky, clamp(fres, 0.0, 1.0));
+            vec3 H = normalize(V + uSunDir);
+            float ndh = max(dot(N, H), 0.0);
+            float spec = pow(ndh, 260.0) * 2.2 + pow(ndh, 36.0) * 0.22;
+            col += uSun * spec;
+            float d = length(vUv - 0.5) * 2.0;
+            float wob = noise(vWorld.xz * 1.1 + uSeed * 29.0) * 0.22;
+            float alpha = smoothstep(1.02, 0.68, d + wob) * 0.9;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      puddleMats.push(mat);
+      const p = new THREE.Mesh(pg, mat);
       p.position.set(x, 0.021 + i * 0.0007, z);
       p.scale.set(sx, 1, sz);
       p.rotation.y = rnd(0, 3);
-      p.receiveShadow = true;
       p.renderOrder = 1;
       scene.add(p);
     });
@@ -121,10 +125,10 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
     const geo = new THREE.PlaneGeometry(160, 160);
     geo.rotateX(-Math.PI / 2);
     const layers = [
-      { y: 0.45, opacity: 0.15, seed: 1.7 },
-      { y: 1.05, opacity: 0.11, seed: 4.2 },
-      { y: 1.85, opacity: 0.075, seed: 8.9 },
-      { y: 2.9, opacity: 0.05, seed: 13.1 },
+      { y: 0.45, opacity: 0.07, seed: 1.7 },
+      { y: 1.05, opacity: 0.05, seed: 4.2 },
+      { y: 1.85, opacity: 0.035, seed: 8.9 },
+      { y: 2.9, opacity: 0.02, seed: 13.1 },
     ];
     for (const L of layers) {
       const mat = new THREE.ShaderMaterial({
@@ -133,7 +137,7 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
           uTime: { value: 0 },
           uOpacity: { value: L.opacity },
           uSeed: { value: L.seed },
-          uColor: { value: new THREE.Color(0x7d90b4) },
+          uColor: { value: new THREE.Color(0xc7d4e6) },
         },
         vertexShader: /* glsl */`
           varying vec3 vWorld;
@@ -186,8 +190,8 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
   const mists = [];
   for (let i = 0; i < (mobile ? 18 : 26); i++) {
     const m = new THREE.SpriteMaterial({
-      map: TEX.smoke, color: 0x8296b8, transparent: true,
-      opacity: rnd(0.05, 0.09), depthWrite: false, rotation: rnd(0, 6.28),
+      map: TEX.smoke, color: 0xd3dde8, transparent: true,
+      opacity: rnd(0.025, 0.055), depthWrite: false, rotation: rnd(0, 6.28),
     });
     const sp = new THREE.Sprite(m);
     sp.position.set(rnd(-38, 38), rnd(0.5, 1.4), rnd(-38, 38));
@@ -290,14 +294,15 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
     shaftMats.push(mat);
     return mesh;
   }
-  makeShaft(new THREE.Vector3(0, 13, -36), 30, 4.6, 0.14, 0xaac4f2);   // rose window
-  makeShaft(new THREE.Vector3(-11, 10, -36), 24, 3.0, 0.09, 0x9db4e8);  // west window
-  makeShaft(new THREE.Vector3(11, 10, -36), 24, 3.0, 0.1, 0x9db4e8);   // east window
+  makeShaft(new THREE.Vector3(0, 13, -36), 30, 4.6, 0.1, 0xffe9bd);   // rose window
+  makeShaft(new THREE.Vector3(-11, 10, -36), 24, 3.0, 0.06, 0xffe2ae);  // west window
+  makeShaft(new THREE.Vector3(11, 10, -36), 24, 3.0, 0.07, 0xffe2ae);   // east window
 
   /* ---------- per-frame update ---------- */
   function update(dt, time) {
     for (const s of fogSheets) s.material.uniforms.uTime.value = time;
     for (const m of shaftMats) m.uniforms.uTime.value = time;
+    for (const m of puddleMats) m.uniforms.uTime.value = time;
 
     for (const m of mists) {
       m.sp.position.x += m.drift * dt;

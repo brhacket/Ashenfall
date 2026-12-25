@@ -271,19 +271,23 @@ const SFX = {
   drip(pan = 0, vol = 0.5) {
     const v = 0.16 * vol;
     if (v <= 0.004) return;
-    this.tone('sine', 1350 + Math.random() * 250, 620, 0.09, v, 0, { pan, wet: 0.85 });
+    this.tone('sine', 920 + Math.random() * 180, 430, 0.09, v, 0, { pan, wet: 0.85 });
     this.noise(0.03, 'highpass', 2600, 3400, v * 0.5, 1, { pan, wet: 0.5 });
   },
   rat(pan = 0, vol = 0.5) {
-    const v = 0.11 * vol;
+    // Scamper cue. Deliberately noise-only: earlier tonal sine "squeaks"
+    // at 2-3 kHz read unmistakably as birdsong in a night arena; rats in the
+    // rubble are communicated by pattering ticks + rustle instead.
+    const v = 0.13 * vol;
     if (v <= 0.004) return;
-    const base = 2300 + Math.random() * 900;
-    const chirps = 3 + (Math.random() * 3 | 0);
-    for (let i = 0; i < chirps; i++) {
-      const f = base * (0.9 + Math.random() * 0.3);
-      this.tone('sine', f * 0.8, f * 1.25, 0.07, v * (1 - i * 0.12), i * 0.09 + Math.random() * 0.03, { pan, wet: 0.35 });
+    const ticks = 7 + (Math.random() * 6 | 0);
+    for (let i = 0; i < ticks; i++) {
+      const t = i * (0.045 + Math.random() * 0.03);
+      this.noise(0.03, 'bandpass', 750 + Math.random() * 700, 500, v * (0.5 + Math.random() * 0.5), 3,
+        { pan, wet: 0.18, delay: t, rate: 1.4 });
     }
-    this.noise(0.22, 'bandpass', 1700, 1100, v * 0.7, 1.5, { pan, wet: 0.2, rate: 1.2 });
+    this.noise(0.3, 'bandpass', 1100, 700, v * 0.55, 1.2, { pan, wet: 0.12, rate: 1.1 });
+    this.noise(0.16, 'lowpass', 650, 280, v * 0.4, 1, { pan, wet: 0.1, delay: 0.05, rate: 0.9 });
   },
   chain(pan = 0, vol = 0.5) {
     const v = 0.2 * vol;

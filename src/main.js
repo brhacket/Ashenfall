@@ -69,23 +69,23 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.13;
+renderer.toneMappingExposure = 1.06;
 $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0e18);
-scene.fog = new THREE.FogExp2(0x141c2c, 0.0112);
+scene.background = new THREE.Color(0x87a8c8);
+scene.fog = new THREE.FogExp2(0xb8c7d9, 0.0075);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.22; // night: env reflections stay a whisper, fire/moonlight do the work
-const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.52);
+if ('environmentIntensity' in scene) scene.environmentIntensity = 0.5; // daylight: env light lifts metals and shadowed stone
+const rimLight = new THREE.DirectionalLight(0x9db8e8, 0.55);
 rimLight.position.set(-18, 9, -30);
 scene.add(rimLight);
-const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.24);
+const bounceLight = new THREE.DirectionalLight(0xffd9a8, 0.35);
 bounceLight.position.set(14, 4, 22);
 scene.add(bounceLight);
 
