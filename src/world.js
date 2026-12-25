@@ -78,7 +78,13 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(moonLight);
   scene.add(new THREE.AmbientLight(0x2a3040, 0.5));
 
-  const volumetrics = buildVolumetrics(scene, { moonDir, mobile });
+  let volumetrics;
+  try {
+    volumetrics = buildVolumetrics(scene, { moonDir, mobile });
+  } catch (e) {
+    console.error('Volumetrics unavailable, continuing without it:', e);
+    volumetrics = { fxObjects: [], update() {}, setFogDetail() {} };
+  }
 
   /* ---------- shared materials ---------- */
   const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });

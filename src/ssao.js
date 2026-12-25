@@ -27,10 +27,10 @@ export class SSAOPassCustom extends Pass {
     this.normalMaterial = new THREE.MeshNormalMaterial();
 
     const kernel = [];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 16; i++) {
       const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random());
       v.normalize();
-      const s = 0.15 + 0.85 * Math.pow(i / 24, 2);
+      const s = 0.15 + 0.85 * Math.pow(i / 16, 2);
       v.multiplyScalar(s);
       kernel.push(v);
     }
@@ -76,7 +76,7 @@ export class SSAOPassCustom extends Pass {
         uniform sampler2D tNoise;
         uniform mat4 uProj, uProjInv;
         uniform float uCameraNear, uCameraFar, uRadius, uStrength, uBias;
-        uniform vec3 uKernel[24];
+        uniform vec3 uKernel[16];
         varying vec2 vUv;
         float readDepth(vec2 uv) { return unpackRGBAToDepth(texture2D(tDepth, uv)); }
         vec3 viewPosFromUV(vec2 uv, float depth) {
@@ -115,7 +115,7 @@ export class SSAOPassCustom extends Pass {
             float occ = (sampleViewZ >= samplePos.z + uBias) ? 1.0 : 0.0;
             occlusion += occ * rangeCheck;
           }
-          occlusion /= 24.0;
+          occlusion /= 16.0;
           float ao = 1.0 - uStrength * occlusion;
           float distFade = 1.0 - smoothstep(16.0, 52.0, dist);
           ao = mix(1.0, ao, distFade);

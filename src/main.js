@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { SSAOPassCustom } from './ssao.js';
 import { makeBlobTexture, GradeShader, SwordTrail } from './fx.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -20,6 +21,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const nowS = () => performance.now() / 1000;
 const isCoarse = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
+document.getElementById('btnStart')?.addEventListener('click', () => { SFX.init(); SFX.resume(); startGame(); });
 let touchMode = isCoarse;
 if (touchMode) document.body.classList.add('touch');
 function enableTouchMode() {
@@ -67,16 +69,23 @@ const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.22);
 bounceLight.position.set(14, 4, 22);
 scene.add(bounceLight);
 
-const ssaoRT = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: isCoarse ? 2 : 4 });
-const composer = new EffectComposer(renderer, ssaoRT);
+const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const ssaoPass = new SSAOPassCustom(scene, camera);
+let ssaoPass;
+try {
+  ssaoPass = new SSAOPassCustom(scene, camera);
+} catch (e) {
+  console.error('SSAO unavailable, continuing without it:', e);
+  ssaoPass = { enabled: false, fxList: [], needsSwap: false, setSize() {}, render() {} };
+}
 composer.addPass(ssaoPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.55, 0.78);
 composer.addPass(bloom);
 const gradePass = new ShaderPass(GradeShader);
 composer.addPass(gradePass);
 composer.addPass(new OutputPass());
+const fxaaPass = new FXAAPass();
+composer.addPass(fxaaPass);
 let useComposer = true;
 
 const world = buildWorld(scene, { ashCount: isCoarse ? 550 : 900, mobile: isCoarse });
@@ -321,8 +330,14 @@ function makeBlobShadow(ent, opacity) {
 makeBlobShadow(player, 0.5);
 for (const e of enemies) makeBlobShadow(e, e.isBoss ? 0.58 : 0.5);
 world.fxObjects.push(lockMarker, stainGroup);
-const playerTrail = new SwordTrail(scene, 0xbfd4ff, 0.8, world.fxObjects);
-const bossTrail = new SwordTrail(scene, 0xff8c3b, 0.9, world.fxObjects);
+let playerTrail, bossTrail;
+try {
+  playerTrail = new SwordTrail(scene, 0xbfd4ff, 0.8, world.fxObjects);
+  bossTrail = new SwordTrail(scene, 0xff8c3b, 0.9, world.fxObjects);
+} catch (e) {
+  console.error('Sword trails unavailable:', e);
+  playerTrail = bossTrail = { update() {} };
+}
 function updateBlobShadows() {
   for (const ent of [player, ...enemies]) {
     if (!ent.blob) continue;
@@ -1703,7 +1718,7 @@ function startGame() {
   setTimeout(() => ui.hint.classList.add('fade'), 10000);
   if (!touchMode) requestLockDesktop();
 }
-$('btnStart').addEventListener('click', () => { SFX.init(); SFX.resume(); startGame(); });
+/* btnStart listener is registered near the top of this module so it works even if later init fails */
 $('btnResume').addEventListener('click', () => { SFX.resume(); resumeGame(); requestLockDesktop(); });
 $('pauseScreen').addEventListener('click', e => { if (e.target === $('pauseScreen')) { resumeGame(); requestLockDesktop(); } });
 $('btnHomeward').addEventListener('click', () => {
@@ -1870,8 +1885,14 @@ function loop() {
   ui.hurtFlash.style.opacity = (hurtFlashT * 0.85).toFixed(3);
 
   renderer.shadowMap.needsUpdate = true;
-  if (useComposer) composer.render();
-  else renderer.render(scene, camera);
+  try {
+    if (useComposer) composer.render();
+    else renderer.render(scene, camera);
+  } catch (e) {
+    console.error('Composer render failed, falling back to direct rendering:', e);
+    useComposer = false;
+    try { renderer.render(scene, camera); } catch (e2) { /* keep the loop alive */ }
+  }
 }
 applyQuality('high');
 loop();

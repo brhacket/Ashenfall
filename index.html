@@ -114,5 +114,14 @@
 </div>
 
 <div id="fadeBlack"></div>
+<div id="errBox" style="display:none;position:fixed;left:12px;bottom:12px;z-index:999;max-width:min(540px,90vw);background:rgba(90,10,8,.94);color:#ffe9e5;border:1px solid #ff8a7a;border-radius:6px;padding:10px 14px;font-size:13px;line-height:1.5;white-space:pre-wrap"></div>
+<script>
+window.addEventListener('error', function (e) {
+  var b = document.getElementById('errBox');
+  if (!b) return;
+  b.style.display = 'block';
+  b.textContent = '⚠ Error: ' + (e.message || 'unknown') + '\n(Screenshot this and send it to your developer)';
+});
+</script>
 </body>
 </html>
