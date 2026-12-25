@@ -494,6 +494,79 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     guard.position.set(4.86, 0.62, 25.32); guard.rotation.set(0.25, 0.4, 0.35); scene.add(guard);
   }
 
+  /* ---------- REBUILD slice 1: traces of play in the arena ----------
+     The battlefield was built out of a room: a giant fallen pencil, lost
+     marbles, a thread spool, and toppled toy blocks that became "ruins".
+     Shared materials only; big pieces get colliders; paths stay clear. */
+  {
+    const blockMats = [0x9a4a3a, 0x4a6a8a, 0xb08a4a, 0x6a7a5a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 }));
+    const pencilMat = new THREE.MeshStandardMaterial({ color: 0xc79a3d, roughness: 0.55 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: 0.85 });
+    const leadMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.6 });
+    const eraserMat = new THREE.MeshStandardMaterial({ color: 0xc48a8a, roughness: 0.9 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xbcd2e8, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
+    const threadMat = new THREE.MeshStandardMaterial({ color: 0x8a3b34, roughness: 0.9 });
+
+    { // a giant fallen pencil — a log bridge in a child's game, SW court
+      const g = new THREE.Group(); g.position.set(-13.5, 0, 25.5); g.rotation.y = 0.7;
+      const body = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 6.2, 6), pencilMat));
+      body.rotation.z = Math.PI / 2; body.position.y = 0.18; g.add(body);
+      const tip = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.85, 12), woodMat));
+      tip.rotation.z = -Math.PI / 2; tip.position.set(3.5, 0.18, 0); g.add(tip);
+      const point = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 8), leadMat));
+      point.rotation.z = -Math.PI / 2; point.position.set(4.05, 0.18, 0); g.add(point);
+      const ferrule = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.35, 12), storySteel));
+      ferrule.rotation.z = Math.PI / 2; ferrule.position.set(-3.25, 0.18, 0); g.add(ferrule);
+      const eraser = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.4, 12), eraserMat));
+      eraser.rotation.z = Math.PI / 2; eraser.position.set(-3.6, 0.18, 0); g.add(eraser);
+      scene.add(g);
+      const dirx = Math.cos(0.7), dirz = -Math.sin(0.7);
+      for (const t of [-2.2, 0, 2.2]) colliders.push({ x: -13.5 + dirx * t, z: 25.5 + dirz * t, r: 0.55 });
+    }
+
+    const marble = (x, z, r) => { // lost marbles, half sunk in the ash
+      const m = shadowed(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), marbleMat));
+      m.position.set(x, r * 0.92, z); scene.add(m);
+      colliders.push({ x, z, r: r + 0.15 });
+    };
+    marble(8.5, 17.5, 0.85); marble(-7, 19, 0.42);
+
+    { // thread spool on its side, west court — a tower drum that fell
+      const g = new THREE.Group(); g.position.set(-16.5, 0, 20.5); g.rotation.y = 0.5;
+      const core = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.15, 12), woodMat));
+      core.rotation.z = Math.PI / 2; core.position.y = 0.62; g.add(core);
+      const thread = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.6, 14), threadMat));
+      thread.rotation.z = Math.PI / 2; thread.position.y = 0.62; g.add(thread);
+      for (const s of [-1, 1]) {
+        const flange = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.12, 14), woodMat));
+        flange.rotation.z = Math.PI / 2; flange.position.set(0.6 * s, 0.62, 0); g.add(flange);
+      }
+      scene.add(g);
+      colliders.push({ x: -16.5, z: 20.5, r: 0.95 });
+    }
+
+    // toppled toy blocks along the walls — the ruins a child built and knocked down
+    const blockSpots = [
+      [-15, -30, 0], [15, -29, 1], [-18, -12, 2], [18, -14, 3], [-17, 8, 1], [17, 10, 0], [-8, 28.5, 3], [13, 24.5, 2],
+    ];
+    for (const [x, z, mi] of blockSpots) {
+      const s = 1.1;
+      const b = shadowed(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), blockMats[mi]));
+      b.position.set(x, s / 2, z); b.rotation.y = rnd(0, 6.3); b.rotation.z = rnd(-0.06, 0.06); scene.add(b);
+      colliders.push({ x, z, r: 0.85 });
+    }
+    for (const [x, z] of [[-17.5, -12.5], [17.5, 9.5]]) { // two stacked: a child's tower, half fallen
+      const b1 = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), blockMats[1]));
+      b1.position.set(x, 0.58, z); b1.rotation.y = rnd(0, 6.3); scene.add(b1);
+      const b2 = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), blockMats[0]));
+      b2.position.set(x + 0.15, 1.65, z - 0.1); b2.rotation.set(0.1, rnd(0, 6.3), 0.22); scene.add(b2);
+      colliders.push({ x, z, r: 0.9 });
+    }
+    const drum = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.4, 14), blockMats[2]));
+    drum.position.set(16, 0.7, 20); scene.add(drum);
+    colliders.push({ x: 16, z: 20, r: 0.95 });
+  }
+
   /* ---------- dead trees ---------- */
   function tree(x, z, s = 1) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rnd(0, 6.3);
