@@ -12,6 +12,12 @@ export const ARENA_LIM = 36.2;
 
 export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   const colliders = [];
+  const shortcutBlockers = []; // gate colliders removed when the shortcut opens
+  let shortcutGateBars = null, gateOpen = false, gateY = 0;
+  function openGate(instant = false) {
+    gateOpen = true;
+    if (instant) { gateY = -3.4; if (shortcutGateBars) shortcutGateBars.position.y = -3.4; }
+  }
   const flames = []; // {group, planes, light, base, phase, swordMat}
   const fogs = [];
   const clouds = []; // {obj, speed} — drifting smoke-bank sprites
@@ -185,11 +191,12 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(slab);
 
   /* ---------- perimeter ruined walls ---------- */
-  function wallRun(cx, cz, len, ry) {
+  function wallRun(cx, cz, len, ry, gaps = []) {
     const g = new THREE.Group();
     g.position.set(cx, 0, cz); g.rotation.y = ry;
     const seg = 6;
     for (let x = -len / 2; x < len / 2; x += seg) {
+      if (gaps.some(([a, b]) => x + seg / 2 > a && x + seg / 2 < b)) continue; // gate openings
       const h = rnd(2.5, 3.7);
       const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(seg, h, 1.3), wallMat));
       m.position.set(x + seg / 2, h / 2, 0);
@@ -204,7 +211,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     scene.add(g);
   }
   wallRun(0, 38, 78, 0);            // south (gate gap is decorative, clamp keeps player in)
-  wallRun(-38, 0, 78, Math.PI / 2); // west
+  wallRun(-38, 0, 78, Math.PI / 2, [[-6.5, 3.5], [-25.5, -22.5]]); // west: main gate (world z -3..9) + shortcut (world z 21..27)
   wallRun(38, 0, 78, Math.PI / 2);  // east
   // north is the cathedral facade
 
@@ -230,6 +237,85 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
   tower(-38, -38, true); tower(38, -38, false);
   tower(-38, 38, false); tower(38, 38, true);
+
+  /* ---------- Ashen Fields (Zone 2, west of the arena wall) ---------- */
+  {
+    const ashGround = new THREE.Mesh(new THREE.PlaneGeometry(78, 72),
+      new THREE.MeshStandardMaterial({ map: rep(TEX.ground, 14, 13), color: 0xc9bda6, roughness: 1 }));
+    ashGround.rotation.x = -Math.PI / 2;
+    ashGround.position.set(-75, -0.02, -6.5); // covers x[-114,-36], z[-42.5,29.5]
+    ashGround.receiveShadow = true;
+    scene.add(ashGround);
+    wallRun(-75, -42, 76, 0);               // north fence
+    wallRun(-75, 28.5, 76, 0);              // south fence
+    wallRun(-112, -6.5, 71, Math.PI / 2);   // west end wall
+    tower(-112, -42, false); tower(-112, 28.5, true); tower(-58, -36, false);
+
+    // solid west-wall colliders (visual wall segments have none; the clamp
+    // alone would leak through the wall away from the gates)
+    for (let z = -36; z <= 36; z += 3) {
+      if (z > -4.5 && z < 10.5) continue;   // main gate opening
+      if (z > 19.5 && z < 28.5) continue;   // shortcut opening
+      colliders.push({ x: -38, z, r: 1.6 });
+    }
+
+    // main west gate (world z -3..9): stone posts + lintel
+    box(1.5, 5.4, 1.5, stoneDark, -38, 2.7, -3.6);
+    box(1.5, 5.4, 1.5, stoneDark, -38, 2.7, 9.6);
+    colliders.push({ x: -38, z: -3.6, r: 1.15 }, { x: -38, z: 9.6, r: 1.15 });
+    const gateLintel = box(1.3, 1.1, 14.8, stoneDark, -38, 5.7, 3);
+    gateLintel.rotation.x = 0.015;
+
+    // ruined bell tower landmark (sightline through the gate from the court)
+    const bt = new THREE.Group(); bt.position.set(-94, 0, -16); scene.add(bt);
+    const btBody = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(3.3, 4.3, 17, 12), wallMat));
+    btBody.position.y = 8.5; bt.add(btBody);
+    const btRim = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.5, 1.0, 12), stoneDark));
+    btRim.position.y = 17.2; bt.add(btRim);
+    [-2.4, 2.4].forEach(dx => { // broken belfry stubs
+      const stub = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.6, 0.9), stoneDark));
+      stub.position.set(dx, 18.6, 0); stub.rotation.z = dx > 0 ? 0.16 : -0.1; bt.add(stub);
+    });
+    const bellMat = new THREE.MeshStandardMaterial({ color: 0x7a5f36, metalness: 0.65, roughness: 0.45 });
+    const bell = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 2.0, 2.7, 12), bellMat));
+    bell.position.set(0.5, 15.6, 0.3); bell.rotation.z = 0.2; bt.add(bell);
+    const bellCrown = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), bellMat));
+    bellCrown.position.set(0.2, 17.2, 0.3); bt.add(bellCrown);
+    for (let i = 0; i < 3; i++) { // fallen masonry at the base
+      const chunk = shadowed(new THREE.Mesh(new THREE.BoxGeometry(rnd(1.2, 2.2), rnd(0.6, 1.1), rnd(0.9, 1.5)), stoneDark));
+      const a = rnd(0, 6.3), rr = rnd(4.6, 6.2);
+      chunk.position.set(Math.cos(a) * rr, 0.4, Math.sin(a) * rr);
+      chunk.rotation.set(rnd(0, 3), rnd(0, 3), 0); bt.add(chunk);
+    }
+    for (let i = 0; i < 8; i++) { // ring collider so the player walks around it
+      const a = (i / 8) * Math.PI * 2;
+      colliders.push({ x: -94 + Math.cos(a) * 4.4, z: -16 + Math.sin(a) * 4.4, r: 1.25 });
+    }
+
+    // shortcut gate in the west wall (world z 21..27): posts + sinking iron bars
+    const gateG = new THREE.Group(); gateG.position.set(-38, 0, 24); scene.add(gateG);
+    [-3.2, 3.2].forEach(dz => {
+      const post = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.6, 1.3), stoneDark));
+      post.position.set(0, 2.3, dz); gateG.add(post);
+    });
+    const sLintel = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 7.8), stoneDark));
+    sLintel.position.set(0, 4.75, 0); gateG.add(sLintel);
+    const bars = new THREE.Group(); gateG.add(bars); shortcutGateBars = bars;
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2e3238, metalness: 0.85, roughness: 0.45 });
+    for (let i = 0; i < 7; i++) {
+      const bar = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.4, 6), ironMat));
+      bar.position.set(0, 2.2, -2.7 + i * 0.9); bars.add(bar);
+    }
+    [0.9, 2.3, 3.7].forEach(y => {
+      const cross = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 5.9), ironMat));
+      cross.position.set(0, y, 0); bars.add(cross);
+    });
+    colliders.push({ x: -38, z: 20.8, r: 1.0 }, { x: -38, z: 27.2, r: 1.0 });
+    [22.8, 24, 25.2].forEach(z => {
+      const b = { x: -38, z, r: 1.05, gate: true };
+      colliders.push(b); shortcutBlockers.push(b);
+    });
+  }
 
   /* ---------- cathedral facade (north) ---------- */
   {
@@ -738,6 +824,54 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     };
     banner(-7.5, 9.2, -36.1, 0); banner(7.5, 9.2, -36.1, 0);
     banner(-19, 5.1, 12, Math.PI / 2); banner(19, 5.1, -6, Math.PI / 2);
+
+    /* ----- Ashen Fields dressing (Zone 2): burial drifts, dead trees, ruins ----- */
+    tree(-52, -18, 1.25); tree(-64, 10, 1.1); tree(-78, -26, 1.35);
+    tree(-90, 8, 1.0); tree(-58, 20, 0.9); tree(-102, -6, 1.2);
+    pillar(-60, -26, 5.0, true); pillar(-74, 16, 6.0); pillar(-88, -30, 4.4, true); pillar(-48, -32, 5.4, true);
+    const fieldSpot = (pad = 0.3) => {
+      for (let t = 0; t < 24; t++) {
+        const x = rnd(-108, -41), z = rnd(-39, 25);
+        if (clearOfProps(x, z, pad)) return { x, z };
+      }
+      return null;
+    };
+    const fieldFill = (want, pad = 0.3) => {
+      const out = []; let guard = 0;
+      while (out.length < want && guard++ < want * 20) { const p = fieldSpot(pad); if (p) out.push(p); }
+      return out;
+    };
+    const fDrifts = fieldFill(mobile ? 90 : 150, 0.05).map(p => {
+      const col = new THREE.Color(pick(driftCols)); col.offsetHSL(0, 0, rnd(-0.03, 0.03));
+      return { x: p.x, z: p.z, y: 0, ry: rnd(0, 6.3), sx: rnd(1.4, 4.2), sy: rnd(0.14, 0.3), sz: rnd(1.4, 3.6), color: col };
+    });
+    buildChunked(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshStandardMaterial({ roughness: 1 }), fDrifts, 24, false);
+    const fShrubs = fieldFill(mobile ? 60 : 110).map(p => {
+      const s = rnd(0.8, 1.6);
+      const col = new THREE.Color(pick(shrubCols)); col.offsetHSL(0, 0, rnd(-0.03, 0.03));
+      return { x: p.x, z: p.z, y: 0.02, ry: rnd(0, 6.3), sx: s, sy: s * rnd(0.7, 1.1), sz: s, color: col };
+    });
+    buildChunked(mergeGeometries(shrubGeos), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), fShrubs, 22, false);
+    const fRocks = fieldFill(mobile ? 50 : 85).map(p => {
+      const s = rnd(0.3, 1.3);
+      return { x: p.x, z: p.z, y: 0.12 * s, rx: rnd(0, 3), ry: rnd(0, 3), rz: rnd(0, 3), sx: s, sy: s * rnd(0.45, 0.75), sz: s };
+    });
+    buildChunked(rockGeo, rockMat, fRocks, 22, true);
+    const fBones = fieldFill(mobile ? 12 : 20).map(p => {
+      const s = rnd(0.8, 1.7);
+      return { x: p.x, z: p.z, y: 0.02, ry: rnd(0, 6.3), sx: s, sy: s, sz: s };
+    });
+    buildChunked(mergeGeometries(boneGeos), new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 0.9 }), fBones, 24, false);
+    const fEmbers = [];
+    [[-88, -20], [-62, -6], [-76, 14], [-50, -28]].forEach(([cx, cz]) => {
+      for (let i = 0; i < 6; i++) {
+        const x = cx + rnd(-2.4, 2.4), z = cz + rnd(-2.4, 2.4);
+        if (!clearOfProps(x, z, 0.05)) continue;
+        const s = rnd(0.5, 1.5);
+        fEmbers.push({ x, z, y: 0.06 * s, rx: rnd(0, 3), ry: rnd(0, 3), sx: s, sy: s * 0.6, sz: s });
+      }
+    });
+    buildChunked(new THREE.DodecahedronGeometry(0.16, 0), emberMat, fEmbers, 24, false);
   }
 
   /* ---------- props near bonfire: crates, barrels, spent swords ---------- */
@@ -959,9 +1093,13 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       pos.needsUpdate = true;
       b.mesh.geometry.computeVertexNormals();
     }
+    if (gateOpen && gateY > -3.4 && shortcutGateBars) {
+      gateY = Math.max(-3.4, gateY - dt * 2.0);
+      shortcutGateBars.position.y = gateY;
+    }
     grassUniform.value = time;
     volumetrics.update(dt, time);
   }
 
-  return { colliders, flames, moonLight, updateAsh, updateFlames, fxObjects: volumetrics.fxObjects, setFogDetail: volumetrics.setFogDetail, ash };
+  return { colliders, shortcutBlockers, openGate, flames, moonLight, updateAsh, updateFlames, fxObjects: volumetrics.fxObjects, setFogDetail: volumetrics.setFogDetail, ash };
 }

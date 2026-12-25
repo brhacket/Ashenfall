@@ -113,13 +113,24 @@ ssaoPass.fxList = world.fxObjects;
 for (const f of world.flames) world.fxObjects.push(f.group);
 world.fxObjects.push(world.ash);
 const colliders = world.colliders;
+function clampToWorld(pos) {
+  // Two-rect world: cathedral arena + Ashen Fields west of the wall.
+  // Crossing happens only through the west gate / shortcut openings
+  // (west-wall colliders guard the rest of the wall line).
+  if (pos.x < -ARENA_LIM) {
+    pos.x = clamp(pos.x, -110, -ARENA_LIM);
+    pos.z = clamp(pos.z, -40, 27);
+  } else {
+    pos.x = clamp(pos.x, -ARENA_LIM, ARENA_LIM);
+    pos.z = clamp(pos.z, -ARENA_LIM, ARENA_LIM);
+  }
+}
 function resolveCollisions(pos, r) {
   // Two relaxation passes: a single pass can leave an entity wedged between
   // overlapping colliders (pillar + fallen column, boss + pillar), jittering
   // in place instead of sliding out.
   for (let pass = 0; pass < 2; pass++) {
-    pos.x = clamp(pos.x, -ARENA_LIM, ARENA_LIM);
-    pos.z = clamp(pos.z, -ARENA_LIM, ARENA_LIM);
+    clampToWorld(pos);
     for (const c of colliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z, rr = r + c.r;
       const d2 = dx * dx + dz * dz;
@@ -364,6 +375,11 @@ const enemies = [
   createEnemy('hollow', 8.5, 10, -0.4),
   createEnemy('brute', -6, -12, 0.25),
   createEnemy('hollow', 7.5, -15, 0.1),
+  // Ashen Fields (Zone 2, west) — respawn there on rest like everywhere else
+  createEnemy('hollow', -48, 4, 1.4),
+  createEnemy('hollow', -64, -14, 1.1),
+  createEnemy('brute', -82, -4, 1.9),
+  createEnemy('hollow', -74, 13, 2.7),
 ];
 const boss = createEnemy('boss', 0, -19, 0);
 enemies.push(boss);
@@ -449,6 +465,15 @@ let gameState = 'menu'; // menu | playing | paused | dead | victory
 let startedOnce = false;
 let resting = false;
 let bonfireOpen = false; // bonfire menu open (resting locks movement meanwhile)
+let shortcutOpen = false; // west-wall shortcut gate (opened from the Fields side)
+const SHORTCUT_POS = new THREE.Vector3(-39.6, 0, 24); // fields-side interact point
+function applyShortcutState(instant) {
+  for (const b of world.shortcutBlockers) {
+    const i = colliders.indexOf(b);
+    if (i >= 0) colliders.splice(i, 1);
+  }
+  world.openGate(instant);
+}
 let firstRest = true;
 let cycle = 1;
 let bossDefeated = false;
@@ -479,11 +504,13 @@ function loadSave() {
     firstRest = !d.lit;
     if (d.upg) for (const t of ['vigor', 'endurance', 'strength']) upgrades[t] = clamp(d.upg[t] | 0, 0, UPGRADE_MAX);
     applyPlayerStats(true);
+    shortcutOpen = !!d.shortcut;
+    if (shortcutOpen) applyShortcutState(true);
   } catch (e) { /* fresh journey */ }
 }
 function saveGame() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest, upg: { ...upgrades } }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest, upg: { ...upgrades }, shortcut: shortcutOpen }));
   } catch (e) { /* storage unavailable */ }
 }
 
@@ -533,8 +560,10 @@ function refreshObjective() {
   if (cycle > 1) t += `&nbsp;· Journey ${cycle}`;
   ui.objective.innerHTML = t;
 }
-function refreshPromptText() {
-  ui.prompt.textContent = touchMode ? '⚗ TAP “BONFIRE”' : 'E — BONFIRE · REST & UPGRADE';
+function refreshPromptText(gate = false) {
+  ui.prompt.textContent = gate
+    ? (touchMode ? '⚗ TAP “OPEN GATE”' : 'E — OPEN SHORTCUT GATE')
+    : (touchMode ? '⚗ TAP “BONFIRE”' : 'E — BONFIRE · REST & UPGRADE');
 }
 function updateHUD() {
   const hf = clamp(player.hp / player.maxHp, 0, 1);
@@ -1595,6 +1624,25 @@ function restAtBonfire() {
   if (bonfireOpen) { closeBonfire(); return; }
   openBonfire();
 }
+function nearShortcutGate() {
+  return !shortcutOpen && distXZ(entPos(player), SHORTCUT_POS) < 2.8;
+}
+function openShortcut() {
+  if (shortcutOpen) return;
+  shortcutOpen = true;
+  applyShortcutState(false);
+  SFX.chain(0.3, 0.85);
+  SFX.stoneSettle(-0.2, 0.8);
+  shake += 0.35;
+  chestPos(player, tmpV);
+  spawnBurst(tmpV, 0xbfae94, 26, 2.6, 0.7, 3.2, 0.08);
+  toast('SHORTCUT OPENED — THE WAY BACK IS SHORT', 2800);
+  saveGame();
+}
+function interactAction() {
+  if (nearShortcutGate()) openShortcut();
+  else restAtBonfire();
+}
 $('buyVigor').addEventListener('click', () => buyUpgrade('vigor'));
 $('buyEndurance').addEventListener('click', () => buyUpgrade('endurance'));
 $('buyStrength').addEventListener('click', () => buyUpgrade('strength'));
@@ -1752,13 +1800,23 @@ function updateCamera(dt) {
 
 /* ================= prompts & pickups ================= */
 let promptShown = false;
+let enteredFields = false;
 function updatePrompt() {
-  const near = distXZ(entPos(player), BONFIRE_POS) < 3.6 && !resting;
+  const pp = entPos(player);
+  if (!enteredFields && pp.x < -ARENA_LIM - 1) {
+    enteredFields = true;
+    toast('ASHEN FIELDS — THE DEAD LANDS WEST', 2800);
+  }
+  const nearGate = nearShortcutGate();
+  const near = (distXZ(pp, BONFIRE_POS) < 3.6 && !resting) || nearGate;
   if (near !== promptShown) {
     promptShown = near;
     ui.prompt.classList.toggle('show', near);
     ui.interactBtn.classList.toggle('show', near && touchMode);
-    refreshPromptText();
+  }
+  if (near) {
+    refreshPromptText(nearGate);
+    $('interactLabel').textContent = nearGate ? 'OPEN GATE' : 'BONFIRE';
   }
   if (stain && distXZ(entPos(player), stain.pos) < 1.6) {
     const amt = stain.amount;
@@ -1834,7 +1892,7 @@ addEventListener('keydown', e => {
     case 'KeyF': press('parry'); break;
     case 'KeyR': press('flask'); break;
     case 'KeyQ': toggleLock(); break;
-    case 'KeyE': restAtBonfire(); break;
+    case 'KeyE': interactAction(); break;
     case 'KeyJ': press('light'); break;
     case 'KeyK': press('heavy'); break;
   }
@@ -1965,7 +2023,7 @@ bindBtn('btnRoll', () => press('roll'));
 bindBtn('btnParry', () => press('parry'));
 bindBtn('btnFlask', () => press('flask'));
 bindBtn('btnLock', () => toggleLock());
-bindBtn('btnInteract', () => restAtBonfire());
+bindBtn('btnInteract', () => interactAction());
 bindBtn('btnPauseT', () => {
   if (gameState === 'playing') pauseGame();
   else if (gameState === 'paused') resumeGame();
