@@ -601,6 +601,56 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     colliders.push({ x: 16, z: 20, r: 0.95 });
   }
 
+  /* ---------- REBUILD R6: boss ground — throne of stacked books ----------
+     Solid dressing stands at the edges (book stacks flanking the facade);
+     the open floor keeps only low debris (a fallen crown). A giant ruler
+     leans on the east stack like a discarded weapon. Arena centre untouched. */
+  {
+    const coverMats = [0x6e2f28, 0x2f4a5e, 0x5e4a2a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+    const pagesMat = new THREE.MeshStandardMaterial({ color: 0xd8cdb2, roughness: 0.95 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a86a, metalness: 0.8, roughness: 0.35 });
+    const bookStack = (x, z, seedFlip) => {
+      let y = 0;
+      for (let i = 0; i < 3; i++) {
+        const h = 0.55 - i * 0.06, wdt = 3.1 - i * 0.45;
+        const cover = shadowed(new THREE.Mesh(new THREE.BoxGeometry(wdt, h, 2.2 - i * 0.2), coverMats[(i + seedFlip) % 3]));
+        cover.position.set(x, y + h / 2, z); cover.rotation.y = (i % 2 ? -1 : 1) * (0.05 + i * 0.045); scene.add(cover);
+        const pages = shadowed(new THREE.Mesh(new THREE.BoxGeometry(wdt - 0.18, h - 0.16, 2.0 - i * 0.2), pagesMat));
+        pages.position.set(x + 0.1, y + h / 2, z); pages.rotation.y = cover.rotation.y; scene.add(pages);
+        y += h + 0.02;
+      }
+      colliders.push({ x, z, r: 1.9 });
+    };
+    bookStack(-10.2, -28.5, 0); bookStack(10.2, -28.5, 1);
+
+    { // giant ruler leaning on the east stack
+      const rulerMat = new THREE.MeshStandardMaterial({ color: 0xd8b98a, roughness: 0.85 });
+      const tickMat = new THREE.MeshStandardMaterial({ color: 0x3a332a, roughness: 0.9 });
+      const g = new THREE.Group(); g.position.set(8.4, 0, -26.6); g.rotation.set(-0.2, -0.3, 0.06);
+      const plank = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.62, 4.6, 0.12), rulerMat));
+      plank.position.y = 2.2; g.add(plank);
+      for (let i = 0; i < 8; i++) {
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(i % 2 ? 0.22 : 0.36, 0.05, 0.03), tickMat);
+        tick.position.set(-0.12, 0.35 + i * 0.52, 0.075); g.add(tick);
+      }
+      scene.add(g);
+      colliders.push({ x: 8.4, z: -26.6, r: 0.7 });
+    }
+
+    { // a fallen crown in the ash — low debris, west of the boss ground
+      const g = new THREE.Group(); g.position.set(-8.2, 0, -21.5); g.rotation.y = 0.7;
+      const band = shadowed(new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.13, 8, 20), goldMat));
+      band.rotation.x = Math.PI / 2 - 0.18; band.position.y = 0.22; g.add(band);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const spike = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 6), goldMat));
+        spike.position.set(Math.cos(a) * 0.55, 0.42, Math.sin(a) * 0.55); g.add(spike);
+      }
+      scene.add(g);
+      colliders.push({ x: -8.2, z: -21.5, r: 0.8 });
+    }
+  }
+
   /* ---------- dead trees ---------- */
   function tree(x, z, s = 1) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rnd(0, 6.3);
