@@ -34,77 +34,182 @@ function cracks(g, w, h, n, color = 'rgba(12,12,16,0.55)') {
   }
 }
 
-export const TEX = {
-  floor: makeTex(1024, 1024, (g, w, h) => {
-    // Worn flagstone (research: per-stone colour offset, fine crack network,
-    // moss packed along joints/edges — no uniform bathroom-tile grid).
-    g.fillStyle = '#4b4234'; g.fillRect(0, 0, w, h); // earthy mortar
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = pickC(['#5a5040', '#3e362a', '#665845']);
-      g.globalAlpha = rnd(0.15, 0.5);
-      const s = rnd(2, 7);
-      g.fillRect(Math.random() * w, Math.random() * h, s, s);
+// Seeded PRNG so the colour / roughness / height canvases share ONE layout:
+// every stone, crack and moss dot lands in exactly the same place on all maps.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Sobel height -> tangent-space normal (OpenGL convention, seamless via wrapped sampling).
+function heightToNormal(src, strength = 2.0) {
+  const w = src.width || 1, h = src.height || 1;
+  const flat = () => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = '#8080ff'; x.fillRect(0, 0, w, h);
+    return c;
+  };
+  const sctx = src.getContext('2d');
+  let sd = null;
+  try { sd = sctx.getImageData(0, 0, w, h)?.data; } catch (e) { sd = null; }
+  if (!sd || !sctx.createImageData) return flat(); // non-browser canvas: flat normal
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(w, h);
+  if (!img?.data) return flat();
+  const od = img.data;
+  const hv = (x, y) => sd[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = (hv(x - 1, y) - hv(x + 1, y)) * strength;
+    const ny = (hv(x, y + 1) - hv(x, y - 1)) * strength; // canvas Y is flipped by flipY
+    const inv = 1 / Math.hypot(nx, ny, 1);
+    const i = (y * w + x) * 4;
+    od[i] = (nx * inv * 0.5 + 0.5) * 255;
+    od[i + 1] = (ny * inv * 0.5 + 0.5) * 255;
+    od[i + 2] = (inv * 0.5 + 0.5) * 255;
+    od[i + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  return out;
+}
+
+// Worn flagstone PBR set: irregular warm stones, mossy joints, fine cracks.
+// Colour joins the old look; roughness: mortar/moss rough, stone centres worn
+// smoother; height: stones raised with a bevel ring, cracks/moss grooves cut in.
+function makeFloorSet(size = 1024) {
+  const rng = mulberry32(20240817);
+  const R = (a, b) => a + rng() * (b - a);
+  const pickR = arr => arr[(rng() * arr.length) | 0];
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c; };
+  const cCol = mk(), cRgh = mk(), cHgt = mk();
+  const g = cCol.getContext('2d'), rg = cRgh.getContext('2d'), hg = cHgt.getContext('2d');
+  const w = size, h = size;
+  g.fillStyle = '#4b4234'; g.fillRect(0, 0, w, h); // earthy mortar: low, rough
+  rg.fillStyle = '#dedede'; rg.fillRect(0, 0, w, h);
+  hg.fillStyle = '#2e2e2e'; hg.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { // mortar grit (colour + roughness variance)
+    const x = rng() * w, y = rng() * h, s = R(2, 7);
+    g.fillStyle = pickR(['#5a5040', '#3e362a', '#665845']);
+    g.globalAlpha = R(0.15, 0.5); g.fillRect(x, y, s, s);
+    const rv = (185 + rng() * 55) | 0;
+    rg.fillStyle = 'rgb(' + rv + ',' + rv + ',' + rv + ')';
+    rg.globalAlpha = 0.5; rg.fillRect(x, y, s, s);
+  }
+  g.globalAlpha = 1; rg.globalAlpha = 1;
+  const cells = 4, cell = w / cells;
+  const trace = (ctx, cx, cy, pts, ox, oy) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + pts[0][0] + ox, cy + pts[0][1] + oy);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(cx + pts[i][0] + ox, cy + pts[i][1] + oy);
+    ctx.closePath();
+  };
+  hg.lineWidth = 6;
+  for (let ty = 0; ty < cells; ty++) for (let tx = 0; tx < cells; tx++) {
+    const cx = tx * cell + cell / 2, cy = ty * cell + cell / 2;
+    const hw = cell / 2 - R(14, 30), hh = cell / 2 - R(14, 30);
+    const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(p => [p[0] + R(-24, 24), p[1] + R(-24, 24)]);
+    const ptsIn = pts.map(p => [p[0] * 0.86, p[1] * 0.86]);
+    const cool = rng() < 0.14;
+    const fill = cool
+      ? 'hsl(' + R(38, 48) + ',' + R(7, 12) + '%,' + R(51, 57) + '%)'
+      : 'hsl(' + R(34, 47) + ',' + R(11, 20) + '%,' + R(50, 59) + '%)';
+    const roughV = (150 + rng() * 45) | 0; // per-stone roughness
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { // wrap copies = seamless
+      trace(g, cx, cy, pts, ox, oy);
+      g.fillStyle = fill; g.fill();
+      g.strokeStyle = 'rgba(255,241,214,0.15)'; g.lineWidth = 3; g.stroke();
+      trace(rg, cx, cy, pts, ox, oy);
+      rg.fillStyle = 'rgb(' + roughV + ',' + roughV + ',' + roughV + ')'; rg.fill();
+      trace(rg, cx, cy, ptsIn, ox, oy); // worn centre: smoother
+      const worn = Math.max(95, roughV - 28);
+      rg.fillStyle = 'rgb(' + worn + ',' + worn + ',' + worn + ')'; rg.globalAlpha = 0.65; rg.fill(); rg.globalAlpha = 1;
+      trace(hg, cx, cy, pts, ox, oy);
+      hg.fillStyle = '#8f8f8f'; hg.fill();
+      hg.strokeStyle = '#bcbcbc'; hg.stroke(); // bevel ring catches the light
+      trace(hg, cx, cy, ptsIn, ox, oy);
+      hg.fillStyle = '#a6a6a6'; hg.fill();
     }
-    g.globalAlpha = 1;
-    const cells = 4, cell = w / cells;
-    for (let ty = 0; ty < cells; ty++) for (let tx = 0; tx < cells; tx++) {
-      const cx = tx * cell + cell / 2, cy = ty * cell + cell / 2;
-      const hw = cell / 2 - rnd(14, 30), hh = cell / 2 - rnd(14, 30);
-      const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(p => [p[0] + rnd(-24, 24), p[1] + rnd(-24, 24)]);
-      const cool = Math.random() < 0.14;
-      const fill = cool
-        ? 'hsl(' + rnd(38, 48) + ',' + rnd(7, 12) + '%,' + rnd(51, 57) + '%)'
-        : 'hsl(' + rnd(34, 47) + ',' + rnd(11, 20) + '%,' + rnd(50, 59) + '%)';
-      const trace = (ox, oy) => {
-        g.beginPath();
-        g.moveTo(cx + pts[0][0] + ox, cy + pts[0][1] + oy);
-        for (let i = 1; i < 4; i++) g.lineTo(cx + pts[i][0] + ox, cy + pts[i][1] + oy);
-        g.closePath();
-      };
-      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { // wrap copies = seamless
-        trace(ox, oy);
-        g.fillStyle = fill; g.fill();
-        g.strokeStyle = 'rgba(255,241,214,0.15)'; g.lineWidth = 3; g.stroke();
-      }
-      g.save(); trace(0, 0); g.clip();
-      for (let i = 0; i < 9; i++) { // per-stone mottling
-        const x = cx + rnd(-hw, hw), y = cy + rnd(-hh, hh), r = rnd(18, 64);
-        const gr = g.createRadialGradient(x, y, 0, x, y, r);
-        const dark = Math.random() > 0.45;
-        gr.addColorStop(0, dark ? 'rgba(58,46,28,0.16)' : 'rgba(232,214,174,0.13)');
-        gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      }
-      for (let i = 0; i < 46; i++) {
-        g.fillStyle = pickC(['#6e5f46', '#9a8663', '#574c38', '#b39d72']);
-        g.globalAlpha = rnd(0.1, 0.35);
-        const s = rnd(1.5, 4);
-        g.fillRect(cx + rnd(-hw, hw), cy + rnd(-hh, hh), s, s);
-      }
-      g.globalAlpha = 1; g.restore();
-    }
-    for (let i = 0; i < 2600; i++) { // moss + dirt packed into the joints
-      const vert = Math.random() < 0.5;
-      const line = ((Math.random() * cells) | 0) * cell;
-      const along = Math.random() * w, off = rnd(-7, 7);
-      g.fillStyle = pickC(['#5a7038', '#6b8440', '#475e2e', '#77683f', '#3f5529']);
-      g.globalAlpha = rnd(0.25, 0.8);
-      const s = rnd(1.5, 4.5);
-      if (vert) g.fillRect(line + off, along, s, s); else g.fillRect(along, line + off, s, s);
-    }
-    g.globalAlpha = 1;
-    cracks(g, w, h, 42, 'rgba(38,30,18,0.5)');
-    for (let i = 0; i < 20; i++) { // damp / worn stains
-      const x = Math.random() * w, y = Math.random() * h, r = rnd(40, 150);
+    g.save(); trace(g, cx, cy, pts, 0, 0); g.clip();
+    for (let i = 0; i < 9; i++) { // colour mottling (colour map only)
+      const x = cx + R(-hw, hw), y = cy + R(-hh, hh), r = R(18, 64);
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      const dark = Math.random() > 0.4;
-      gr.addColorStop(0, dark ? 'rgba(52,42,26,0.20)' : 'rgba(214,196,158,0.12)');
+      const dark = rng() > 0.45;
+      gr.addColorStop(0, dark ? 'rgba(58,46,28,0.16)' : 'rgba(232,214,174,0.13)');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
-    speckle(g, w, h, 3200, ['#8a7a5c', '#574c38', '#a08b64', '#463c2c'], 2.2, 0.35);
-  }),
+    g.restore();
+  }
+  // Shared detail, generated once and drawn to every map (with edge wraps).
+  const drawWrapped = (ctx, x, y, fn) => {
+    fn(x, y);
+    if (x < 14) fn(x + w, y); else if (x > w - 14) fn(x - w, y);
+    if (y < 14) fn(x, y + h); else if (y > h - 14) fn(x, y - h);
+  };
+  const mossCols = ['#5a7038', '#6b8440', '#475e2e', '#77683f', '#3f5529'];
+  for (let i = 0; i < 1800; i++) { // moss + dirt packed into the joints
+    const vert = rng() < 0.5;
+    const line = ((rng() * cells) | 0) * cell;
+    const along = rng() * w, off = R(-7, 7);
+    const x = vert ? line + off : along, y = vert ? along : line + off;
+    const s = R(1.5, 4.5), col = pickR(mossCols), al = R(0.25, 0.8);
+    drawWrapped(g, x, y, (dx, dy) => { g.fillStyle = col; g.globalAlpha = al; g.fillRect(dx, dy, s, s); });
+    drawWrapped(rg, x, y, (dx, dy) => { rg.fillStyle = '#f2f2f2'; rg.globalAlpha = al; rg.fillRect(dx, dy, s, s); });
+    drawWrapped(hg, x, y, (dx, dy) => { hg.fillStyle = '#565656'; hg.globalAlpha = 1; hg.fillRect(dx, dy, s, s); });
+  }
+  g.globalAlpha = 1; rg.globalAlpha = 1;
+  for (let i = 0; i < 42; i++) { // crack polylines: dark in colour, grooved in height
+    let x = rng() * w, y = rng() * h;
+    const segs = 3 + ((rng() * 5) | 0);
+    const path = [[x, y]];
+    for (let sIdx = 0; sIdx < segs; sIdx++) { x += R(-26, 26); y += R(-26, 26); path.push([x, y]); }
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      g.beginPath(); hg.beginPath();
+      path.forEach(([px, py], idx) => {
+        if (idx === 0) { g.moveTo(px + ox, py + oy); hg.moveTo(px + ox, py + oy); }
+        else { g.lineTo(px + ox, py + oy); hg.lineTo(px + ox, py + oy); }
+      });
+      g.strokeStyle = 'rgba(38,30,18,0.5)'; g.lineWidth = 1.5; g.stroke();
+      hg.strokeStyle = '#383838'; hg.lineWidth = 2; hg.stroke();
+    }
+  }
+  for (let i = 0; i < 20; i++) { // damp/worn stains: dark + smoother when damp
+    const x = rng() * w, y = rng() * h, r = R(40, 150), dark = rng() > 0.4;
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      gr.addColorStop(0, dark ? 'rgba(52,42,26,0.20)' : 'rgba(214,196,158,0.12)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, r, 0, 7); g.fill();
+      if (dark) {
+        const rr2 = rg.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        rr2.addColorStop(0, 'rgba(72,72,72,0.4)'); rr2.addColorStop(1, 'rgba(72,72,72,0)');
+        rg.fillStyle = rr2; rg.beginPath(); rg.arc(x + ox, y + oy, r, 0, 7); rg.fill();
+      }
+    }
+  }
+  speckle(g, w, h, 3200, ['#8a7a5c', '#574c38', '#a08b64', '#463c2c'], 2.2, 0.35);
+  const toTex = (c, srgb) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return {
+    floor: toTex(cCol, true),
+    floorRough: toTex(cRgh, false),
+    floorNormal: toTex(heightToNormal(cHgt, 2.0), false),
+  };
+}
+const floorSet = makeFloorSet();
 
+export const TEX = {
+  ...floorSet,
   wall: makeTex(512, 512, (g, w, h) => {
     // Warm sandstone ashlar: per-brick tone, edge wear, moss in the joints.
     g.fillStyle = '#554a3a'; g.fillRect(0, 0, w, h);

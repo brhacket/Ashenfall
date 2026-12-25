@@ -116,7 +116,11 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   /* ---------- shared materials ---------- */
   // Texture carries the colour (near-white tints) — the old dark blue-grey
   // tiles multiplied by beige tints were the muddy mauve bathroom look.
-  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 18, 18), color: 0xd9c6a8, roughness: 0.96, metalness: 0.0, bumpMap: rep(TEX.floor, 18, 18), bumpScale: 0.5 });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: rep(TEX.floor, 18, 18), color: 0xd9c6a8,
+    roughnessMap: rep(TEX.floorRough, 18, 18), normalMap: rep(TEX.floorNormal, 18, 18),
+    normalScale: new THREE.Vector2(0.75, 0.75), roughness: 1.0, metalness: 0.0,
+  });
   const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.ground, 70, 70), color: 0xffffff, roughness: 1 });
   const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), color: 0xf2f4ff, roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.6 });
   const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xa89880, roughness: 0.97 });

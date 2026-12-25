@@ -114,17 +114,22 @@ for (const f of world.flames) world.fxObjects.push(f.group);
 world.fxObjects.push(world.ash);
 const colliders = world.colliders;
 function resolveCollisions(pos, r) {
-  pos.x = clamp(pos.x, -ARENA_LIM, ARENA_LIM);
-  pos.z = clamp(pos.z, -ARENA_LIM, ARENA_LIM);
-  for (const c of colliders) {
-    const dx = pos.x - c.x, dz = pos.z - c.z, rr = r + c.r;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < rr * rr) {
-      let d = Math.sqrt(d2);
-      if (d < 0.0001) { pos.x += rr; continue; }
-      const push = rr - d;
-      pos.x += (dx / d) * push;
-      pos.z += (dz / d) * push;
+  // Two relaxation passes: a single pass can leave an entity wedged between
+  // overlapping colliders (pillar + fallen column, boss + pillar), jittering
+  // in place instead of sliding out.
+  for (let pass = 0; pass < 2; pass++) {
+    pos.x = clamp(pos.x, -ARENA_LIM, ARENA_LIM);
+    pos.z = clamp(pos.z, -ARENA_LIM, ARENA_LIM);
+    for (const c of colliders) {
+      const dx = pos.x - c.x, dz = pos.z - c.z, rr = r + c.r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr) {
+        let d = Math.sqrt(d2);
+        if (d < 0.0001) { pos.x += rr; continue; }
+        const push = rr - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
+      }
     }
   }
 }
@@ -1061,11 +1066,19 @@ let menuAngle = 0.6;
 let playerSprinting = false, playerMoving = false;
 
 function getMoveInput() {
+  // Self-healing keyboard state (keyHeld is defined with the key set below):
+  // a physically held key keeps refreshing its timestamp via auto-repeat,
+  // while a key stranded by a swallowed keyup — pointer-lock transitions are
+  // notorious for eating them — expires instead of cancelling movement
+  // forever (a stuck S exactly negated W: rooted, but mouse attacks fired).
+  // On each axis the most recently pressed direction wins.
   let x = 0, f = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
+  const fwd = keyHeld('KeyW') || keyHeld('ArrowUp'), back = keyHeld('KeyS') || keyHeld('ArrowDown');
+  const left = keyHeld('KeyA') || keyHeld('ArrowLeft'), right = keyHeld('KeyD') || keyHeld('ArrowRight');
+  const tF = Math.max(keyTime.KeyW || 0, keyTime.ArrowUp || 0), tB = Math.max(keyTime.KeyS || 0, keyTime.ArrowDown || 0);
+  const tL = Math.max(keyTime.KeyA || 0, keyTime.ArrowLeft || 0), tR = Math.max(keyTime.KeyD || 0, keyTime.ArrowRight || 0);
+  f = fwd && back ? (tF >= tB ? 1 : -1) : fwd ? 1 : back ? -1 : 0;
+  x = left && right ? (tR >= tL ? 1 : -1) : right ? 1 : left ? -1 : 0;
   x += joy.x; f += -joy.y;
   x += gpInput.x; f += gpInput.f;
   return { x, f };
@@ -1198,7 +1211,7 @@ function updatePlayer(dt) {
 
   if (!p._targetVel) p._targetVel = new THREE.Vector3();
   const vel = p._targetVel.set(0, 0, 0); // desired velocity; p._vel is the smoothed actual velocity
-  const sprintKey = keys.has('ShiftLeft') || keys.has('ShiftRight') || gpInput.sprint || (touchMode && Math.hypot(joy.x, joy.y) > 0.92);
+  const sprintKey = keyHeld('ShiftLeft') || keyHeld('ShiftRight') || gpInput.sprint || (touchMode && Math.hypot(joy.x, joy.y) > 0.92);
 
   switch (p.state) {
     case 'roll': {
@@ -1337,6 +1350,19 @@ function updatePlayer(dt) {
   // actual speed (for animation) + footsteps
   const instSpeed = dt > 0.0001 ? Math.hypot(pp.x - _prevPos.x, pp.z - _prevPos.z) / dt : 0;
   A.speed = lerp(A.speed || 0, clamp(instSpeed, 0, 9), Math.min(1, dt * 10));
+  // Pin watchdog: commanded velocity is up but displacement is ~zero for
+  // ~0.45 s — wedged on geometry/a body, or carrying a stranded input.
+  // Clear held keys (genuinely held keys re-register via auto-repeat within
+  // a frame or two) and nudge out along the wish direction.
+  if (p.state === 'idle' && wishMag > 0.15 && instSpeed < 0.1 && Math.hypot(p._vel.x, p._vel.z) > 1.2) {
+    p._pinT = (p._pinT || 0) + dt;
+    if (p._pinT > 0.45) {
+      p._pinT = 0;
+      clearKeys();
+      pp.x += p._wish.x * 0.4; pp.z += p._wish.z * 0.4;
+      resolveCollisions(pp, p.radius);
+    }
+  } else p._pinT = 0;
   if (A.speed > 1.2 && p.state === 'idle') {
     const stepIdx = Math.floor(p.walkPhase / Math.PI);
     if (stepIdx !== p.lastStep) {
@@ -1479,7 +1505,7 @@ function separationPass() {
     if (d < min && d > 0.0001) {
       const push = (min - d);
       const dx = (pp.x - ep.x) / d, dz = (pp.z - ep.z) / d;
-      if (ent.isBoss) { pp.x += dx * push; pp.z += dz * push; }
+      if (ent.isBoss) { pp.x += dx * push * 0.85; pp.z += dz * push * 0.85; ep.x -= dx * push * 0.15; ep.z -= dz * push * 0.15; }
       else { pp.x += dx * push * 0.5; pp.z += dz * push * 0.5; ep.x -= dx * push * 0.5; ep.z -= dz * push * 0.5; }
     }
   }
@@ -1630,6 +1656,14 @@ function updatePrompt() {
 
 /* ================= input: keyboard & mouse ================= */
 const keys = new Set();
+const keyTime = {}; // last keydown (incl. auto-repeat) timestamp per code
+function clearKeys() { keys.clear(); for (const k in keyTime) delete keyTime[k]; }
+function keyHeld(code) {
+  // Held keys auto-repeat every ~30-50 ms, refreshing keyTime; a stranded key
+  // (keyup swallowed during a pointer-lock transition) stops refreshing and
+  // expires after 3 s instead of haunting the input state forever.
+  return keys.has(code) && performance.now() - (keyTime[code] || 0) < 3000;
+}
 let locked = false;
 function requestLockDesktop() {
   if (touchMode || gameState === 'menu') return;
@@ -1641,6 +1675,7 @@ function requestLockDesktop() {
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
+  keyTime[e.code] = performance.now();
   if (e.repeat) return;
   if (gameState === 'menu' && (e.code === 'Enter' || e.code === 'Space')) { SFX.init(); startGame(); return; }
   if (e.code === 'KeyP') {
@@ -1659,8 +1694,8 @@ addEventListener('keydown', e => {
     case 'KeyK': press('heavy'); break;
   }
 });
-addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => { keys.delete(e.code); delete keyTime[e.code]; });
+addEventListener('blur', () => clearKeys());
 
 let dragging = false, dragMoved = 0, lastMX = 0, lastMY = 0;
 canvas.addEventListener('mousedown', e => {
@@ -1700,7 +1735,10 @@ addEventListener('wheel', e => {
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (locked) suppressLockPause = false;
-  else if (gameState === 'playing' && startedOnce && !touchMode && !suppressLockPause) pauseGame();
+  else {
+    clearKeys(); // keyups during the lock transition can be swallowed — resync now
+    if (gameState === 'playing' && startedOnce && !touchMode && !suppressLockPause) pauseGame();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && gameState === 'playing') pauseGame();
@@ -1824,12 +1862,15 @@ function pauseGame() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
   document.body.classList.remove('playing');
+  clearKeys(); // resync input state — a stranded key must not survive a pause
+  joy.x = 0; joy.y = 0; joyId = null; joyBase.style.display = 'none';
   suppressLockPause = true;
   document.exitPointerLock?.();
   $('pauseScreen').classList.remove('hidden');
 }
 function resumeGame() {
   if (gameState !== 'paused') return;
+  clearKeys();
   $('pauseScreen').classList.add('hidden');
   gameState = 'playing';
   document.body.classList.add('playing');
