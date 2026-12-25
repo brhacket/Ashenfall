@@ -58,10 +58,10 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
           uTime: { value: 0 },
           uSeed: { value: i * 7.31 + 1.7 },
           uSunDir: { value: moonDir.clone() },
-          uSky: { value: new THREE.Color(0x6fa5d8) },
-          uHorizon: { value: new THREE.Color(0xd9e6f0) },
-          uDeep: { value: new THREE.Color(0x2c3844) },
-          uSun: { value: new THREE.Color(0xffe9bd) },
+          uSky: { value: new THREE.Color(0x7fb0dd) },
+          uHorizon: { value: new THREE.Color(0xffd9a3) },
+          uDeep: { value: new THREE.Color(0x5f7387) },
+          uSun: { value: new THREE.Color(0xffdf9e) },
         },
         vertexShader: /* glsl */`
           varying vec2 vUv;
@@ -87,24 +87,24 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
           }
           float heightAt(vec2 p) { return noise(p) * 0.65 + noise(p * 2.7 + 13.1) * 0.35; }
           void main() {
-            vec2 p = vWorld.xz * 1.35 + uSeed * 17.0;
-            vec2 flow = vec2(uTime * 0.06, uTime * 0.043);
+            vec2 p = vWorld.xz * 0.8 + uSeed * 17.0;
+            vec2 flow = vec2(uTime * 0.035, uTime * 0.026);
             float h = heightAt(p + flow);
             float hx = heightAt(p + flow + vec2(0.09, 0.0));
             float hz = heightAt(p + flow + vec2(0.0, 0.09));
-            vec3 N = normalize(vec3(-(hx - h) * 2.6, 1.0, -(hz - h) * 2.6));
+            vec3 N = normalize(vec3(-(hx - h) * 0.9, 1.0, -(hz - h) * 0.9));
             vec3 V = normalize(cameraPosition - vWorld);
-            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.82 + 0.07;
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.62 + 0.05;
             vec3 R = reflect(-V, N);
             vec3 sky = mix(uHorizon, uSky, smoothstep(0.02, 0.65, R.y));
             vec3 col = mix(uDeep, sky, clamp(fres, 0.0, 1.0));
             vec3 H = normalize(V + uSunDir);
             float ndh = max(dot(N, H), 0.0);
-            float spec = pow(ndh, 260.0) * 2.2 + pow(ndh, 36.0) * 0.22;
+            float spec = pow(ndh, 180.0) * 0.85 + pow(ndh, 24.0) * 0.12;
             col += uSun * spec;
             float d = length(vUv - 0.5) * 2.0;
-            float wob = noise(vWorld.xz * 1.1 + uSeed * 29.0) * 0.22;
-            float alpha = smoothstep(1.02, 0.68, d + wob) * 0.9;
+            float wob = noise(vWorld.xz * 1.1 + uSeed * 29.0) * 0.26;
+            float alpha = smoothstep(1.02, 0.62, d + wob) * 0.58;
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -125,10 +125,10 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
     const geo = new THREE.PlaneGeometry(160, 160);
     geo.rotateX(-Math.PI / 2);
     const layers = [
-      { y: 0.45, opacity: 0.07, seed: 1.7 },
-      { y: 1.05, opacity: 0.05, seed: 4.2 },
-      { y: 1.85, opacity: 0.035, seed: 8.9 },
-      { y: 2.9, opacity: 0.02, seed: 13.1 },
+      { y: 0.45, opacity: 0.045, seed: 1.7 },
+      { y: 1.05, opacity: 0.032, seed: 4.2 },
+      { y: 1.85, opacity: 0.02, seed: 8.9 },
+      { y: 2.9, opacity: 0.012, seed: 13.1 },
     ];
     for (const L of layers) {
       const mat = new THREE.ShaderMaterial({
@@ -137,7 +137,7 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
           uTime: { value: 0 },
           uOpacity: { value: L.opacity },
           uSeed: { value: L.seed },
-          uColor: { value: new THREE.Color(0xc7d4e6) },
+          uColor: { value: new THREE.Color(0xf7c9a8) },
         },
         vertexShader: /* glsl */`
           varying vec3 vWorld;
@@ -190,8 +190,8 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
   const mists = [];
   for (let i = 0; i < (mobile ? 18 : 26); i++) {
     const m = new THREE.SpriteMaterial({
-      map: TEX.smoke, color: 0xd3dde8, transparent: true,
-      opacity: rnd(0.025, 0.055), depthWrite: false, rotation: rnd(0, 6.28),
+      map: TEX.smoke, color: 0xffd9b8, transparent: true,
+      opacity: rnd(0.018, 0.04), depthWrite: false, rotation: rnd(0, 6.28),
     });
     const sp = new THREE.Sprite(m);
     sp.position.set(rnd(-38, 38), rnd(0.5, 1.4), rnd(-38, 38));
@@ -294,9 +294,9 @@ export function buildVolumetrics(scene, { moonDir, mobile = false } = {}) {
     shaftMats.push(mat);
     return mesh;
   }
-  makeShaft(new THREE.Vector3(0, 13, -36), 30, 4.6, 0.1, 0xffe9bd);   // rose window
-  makeShaft(new THREE.Vector3(-11, 10, -36), 24, 3.0, 0.06, 0xffe2ae);  // west window
-  makeShaft(new THREE.Vector3(11, 10, -36), 24, 3.0, 0.07, 0xffe2ae);   // east window
+  makeShaft(new THREE.Vector3(0, 13, -36), 30, 4.6, 0.16, 0xffdf9e);   // rose window
+  makeShaft(new THREE.Vector3(-11, 10, -36), 24, 3.0, 0.1, 0xffdf9e);  // west window
+  makeShaft(new THREE.Vector3(11, 10, -36), 24, 3.0, 0.11, 0xffdf9e);   // east window
 
   /* ---------- per-frame update ---------- */
   function update(dt, time) {

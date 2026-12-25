@@ -37,17 +37,20 @@ export const GradeShader = {
       vec2 uv = vUv;
       vec2 d = uv - 0.5;
       float dist2 = dot(d, d);
-      float ca = dist2 * 0.005;
+      float ca = dist2 * 0.0025;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + d * ca).r;
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv - d * ca).b;
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, col * vec3(0.95, 1.02, 1.08), (1.0 - smoothstep(0.0, 0.55, lum)) * 0.32);
-      col = mix(col, col * vec3(1.06, 1.0, 0.93), smoothstep(0.35, 0.9, lum) * 0.28);
-      col *= 1.0 - dist2 * 0.8;
+      // gentle saturation lift for the golden-hour palette
+      col = mix(vec3(lum), col, 1.22);
+      lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, col * vec3(1.0, 0.97, 1.02), (1.0 - smoothstep(0.0, 0.55, lum)) * 0.18);
+      col = mix(col, col * vec3(1.1, 1.0, 0.9), smoothstep(0.35, 0.9, lum) * 0.34);
+      col *= 1.0 - dist2 * 0.5;
       float gr = hash(uv * vec2(1920.0, 1080.0) + fract(uTime) * 7.31) - 0.5;
-      col += gr * 0.026 * (0.4 + 0.6 * (1.0 - lum));
+      col += gr * 0.012 * (0.4 + 0.6 * (1.0 - lum));
       gl_FragColor = vec4(col, 1.0);
     }
   `,
