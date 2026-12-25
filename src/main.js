@@ -1703,7 +1703,13 @@ function resumeGame() {
 function startGame() {
   if (gameState !== 'menu') return;
   SFX.init(); SFX.resume();
-  $('titleScreen').classList.add('hidden');
+  const _ts = $('titleScreen');
+  if (_ts) {
+    _ts.classList.add('hidden');
+    _ts.style.opacity = '0';
+    _ts.style.pointerEvents = 'none';
+    setTimeout(() => { _ts.style.visibility = 'hidden'; }, 850);
+  }
   document.body.classList.add('playing');
   startedOnce = true;
   gameState = 'playing';
