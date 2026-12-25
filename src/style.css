@@ -154,13 +154,13 @@ body.touch .panelHint.pc{display:none}
 #joyZone,#camZone{position:fixed;top:0;bottom:0;z-index:20;display:none;touch-action:none}
 #joyZone{left:0;width:46%}
 #camZone{right:0;width:54%}
-body.touch #joyZone,body.touch #camZone{display:block}
+body.touch.playing #joyZone,body.touch.playing #camZone{display:block}
 #joyBase{position:fixed;width:116px;height:116px;border-radius:50%;border:1.5px solid rgba(238,221,157,.4);
   background:rgba(10,10,14,.35);display:none;transform:translate(-50%,-50%);pointer-events:none;z-index:21}
 #joyStick{position:absolute;left:50%;top:50%;width:50px;height:50px;border-radius:50%;transform:translate(-50%,-50%);
   background:radial-gradient(circle at 35% 30%,rgba(238,221,157,.75),rgba(160,120,55,.75));border:1px solid rgba(238,221,157,.8)}
 #touchBtns{position:fixed;inset:0;z-index:30;pointer-events:none;display:none}
-body.touch #touchBtns{display:block}
+body.touch.playing #touchBtns{display:block}
 .tbtn{pointer-events:auto;position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   width:62px;height:62px;border-radius:50%;border:1.5px solid rgba(238,221,157,.55);cursor:pointer;
   background:radial-gradient(circle at 35% 28%,rgba(46,38,24,.72),rgba(12,10,8,.82));

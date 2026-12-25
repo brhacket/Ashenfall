@@ -1164,6 +1164,7 @@ function updatePlayer(dt) {
 function die() {
   if (gameState === 'dead') return;
   gameState = 'dead';
+  document.body.classList.remove('playing');
   player.state = 'dead';
   player.deathT = 0;
   player.anim.attack = null;
@@ -1255,6 +1256,7 @@ function restAtBonfire() {
 }
 function showVictory() {
   gameState = 'victory';
+  document.body.classList.remove('playing');
   player.anim.attack = null;
   if (player.state === 'attack') player.state = 'idle';
   suppressLockPause = true;
@@ -1612,6 +1614,7 @@ function pollGamepad(dt) {
 function pauseGame() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
+  document.body.classList.remove('playing');
   suppressLockPause = true;
   document.exitPointerLock?.();
   $('pauseScreen').classList.remove('hidden');
@@ -1620,6 +1623,7 @@ function resumeGame() {
   if (gameState !== 'paused') return;
   $('pauseScreen').classList.add('hidden');
   gameState = 'playing';
+  document.body.classList.add('playing');
 }
 function startGame() {
   if (gameState !== 'menu') return;
@@ -1666,6 +1670,7 @@ $('btnNG').addEventListener('click', () => {
   refreshObjective();
   saveGame();
   gameState = 'playing';
+  document.body.classList.add('playing');
   showBanner(`JOURNEY ${cycle}`, 'THE KNIGHT RETURNS — STRONGER, HUNGRIER', 3200);
   SFX.resume();
   if (!touchMode) requestLockDesktop();
@@ -1673,6 +1678,7 @@ $('btnNG').addEventListener('click', () => {
 $('btnExplore').addEventListener('click', () => {
   $('victoryScreen').classList.add('hidden');
   gameState = 'playing';
+  document.body.classList.add('playing');
   toast('ASHENFALL IS QUIET… FOR NOW', 2200);
   SFX.resume();
   if (!touchMode) requestLockDesktop();
