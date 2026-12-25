@@ -3,6 +3,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SSAOPassCustom } from './ssao.js';
+import { makeBlobTexture, GradeShader, SwordTrail } from './fx.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TEX } from './textures.js';
 import SFX from './audio.js';
@@ -42,6 +45,7 @@ function freshAnim(extra = {}) {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 $('app').appendChild(renderer.domElement);
@@ -49,22 +53,36 @@ const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0e18);
-scene.fog = new THREE.FogExp2(0x141925, 0.0145);
+scene.fog = new THREE.FogExp2(0x161c2b, 0.0115);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.32;
+if ('environmentIntensity' in scene) scene.environmentIntensity = 0.45;
+const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.65);
+rimLight.position.set(-18, 9, -30);
+scene.add(rimLight);
+const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.22);
+bounceLight.position.set(14, 4, 22);
+scene.add(bounceLight);
 
-const composer = new EffectComposer(renderer);
+const ssaoRT = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: isCoarse ? 2 : 4 });
+const composer = new EffectComposer(renderer, ssaoRT);
 composer.addPass(new RenderPass(scene, camera));
+const ssaoPass = new SSAOPassCustom(scene, camera);
+composer.addPass(ssaoPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.55, 0.78);
 composer.addPass(bloom);
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
 composer.addPass(new OutputPass());
 let useComposer = true;
 
 const world = buildWorld(scene, { ashCount: isCoarse ? 550 : 900, mobile: isCoarse });
+ssaoPass.fxList = world.fxObjects;
+for (const f of world.flames) world.fxObjects.push(f.group);
+world.fxObjects.push(world.ash);
 const colliders = world.colliders;
 function resolveCollisions(pos, r) {
   pos.x = clamp(pos.x, -ARENA_LIM, ARENA_LIM);
@@ -101,6 +119,7 @@ function spawnBurst(pos, color, count, speed = 3, life = 0.5, grav = 5, size = 0
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
   scene.add(pts);
+  world.fxObjects.push(pts);
   bursts.push({ pts, vels, life, maxLife: life, grav });
 }
 function updateBursts(dt) {
@@ -108,6 +127,7 @@ function updateBursts(dt) {
     const b = bursts[i];
     b.life -= dt;
     if (b.life <= 0) {
+      { const fi = world.fxObjects.indexOf(b.pts); if (fi >= 0) world.fxObjects.splice(fi, 1); }
       scene.remove(b.pts);
       b.pts.geometry.dispose(); b.pts.material.dispose();
       bursts.splice(i, 1);
@@ -135,6 +155,7 @@ function spawnShockwave(pos, maxR = 6.5, dmg = 34) {
   mesh.position.set(pos.x, 0.08, pos.z);
   mesh.scale.setScalar(0.8);
   scene.add(mesh);
+  world.fxObjects.push(mesh);
   const sw = { mesh, r: 0.8, speed: 11.5, maxR, dmg, hit: false, cx: pos.x, cz: pos.z };
   shockwaves.push(sw);
   return sw;
@@ -154,6 +175,7 @@ function updateShockwaves(dt) {
       }
     }
     if (s.r >= s.maxR) {
+      { const fi = world.fxObjects.indexOf(s.mesh); if (fi >= 0) world.fxObjects.splice(fi, 1); }
       scene.remove(s.mesh);
       s.mesh.geometry.dispose(); s.mesh.material.dispose();
       shockwaves.splice(i, 1);
@@ -284,6 +306,40 @@ const lockMarker = new THREE.Group();
   scene.add(lockMarker);
 }
 let lockedTarget = null;
+
+/* contact blob shadows + sword trails */
+const _blobTex = makeBlobTexture();
+const _blobGeo = new THREE.PlaneGeometry(1, 1);
+_blobGeo.rotateX(-Math.PI / 2);
+function makeBlobShadow(ent, opacity) {
+  const m = new THREE.Mesh(_blobGeo, new THREE.MeshBasicMaterial({ map: _blobTex, transparent: true, opacity, depthWrite: false }));
+  m.position.y = 0.032;
+  m.renderOrder = 1;
+  scene.add(m);
+  ent.blob = { mesh: m, baseOpacity: opacity, baseScale: ent.radius * 3.6 };
+}
+makeBlobShadow(player, 0.5);
+for (const e of enemies) makeBlobShadow(e, e.isBoss ? 0.58 : 0.5);
+world.fxObjects.push(lockMarker, stainGroup);
+const playerTrail = new SwordTrail(scene, 0xbfd4ff, 0.8, world.fxObjects);
+const bossTrail = new SwordTrail(scene, 0xff8c3b, 0.9, world.fxObjects);
+function updateBlobShadows() {
+  for (const ent of [player, ...enemies]) {
+    if (!ent.blob) continue;
+    const p = entPos(ent);
+    ent.blob.mesh.position.set(p.x, 0.032, p.z);
+    const h = clamp(p.y, 0, 3);
+    const sc = ent.blob.baseScale * (1 + h * 0.4);
+    ent.blob.mesh.scale.set(sc, 1, sc);
+    ent.blob.mesh.material.opacity = ent.blob.baseOpacity * (1 - h * 0.55) * (ent.rig.group.visible ? 1 : 0);
+  }
+}
+function updateTrails(dt) {
+  const pa = player.anim.attack;
+  playerTrail.update(player.rig.swordG, player.rig.swordTip, !!pa && (pa.t / pa.dur) > (WINDUP_END[pa.type] ?? 0.4) * 0.8, dt);
+  const ba = boss.anim.attack;
+  bossTrail.update(boss.rig.swordG, boss.rig.swordTip, boss.alive && !!ba && (ba.t / ba.dur) > (WINDUP_END[ba.type] ?? 0.45) * 0.8, dt);
+}
 
 /* bloodstain */
 const stainGroup = new THREE.Group();
@@ -1141,7 +1197,10 @@ function updatePlayer(dt) {
   A.speed = lerp(A.speed || 0, clamp(instSpeed, 0, 9), Math.min(1, dt * 10));
   if (A.speed > 1.2 && p.state === 'idle') {
     const stepIdx = Math.floor(p.walkPhase / Math.PI);
-    if (stepIdx !== p.lastStep) { p.lastStep = stepIdx; SFX.step(); }
+    if (stepIdx !== p.lastStep) {
+      p.lastStep = stepIdx; SFX.step();
+      if (A.speed > 3) { tmpV.set(pp.x, 0.15, pp.z); spawnBurst(tmpV, 0x8b93a5, 4, 0.9, 0.45, 1.2, 0.09); }
+    }
   }
 
   // flask healing over time
@@ -1691,14 +1750,17 @@ function applyQuality(q) {
   document.querySelectorAll('.qLabel').forEach(el => el.textContent = q === 'high' ? 'High' : 'Low');
   const light = world.moonLight;
   if (q === 'high') {
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchMode ? 1.75 : 2));
-    light.shadow.mapSize.set(touchMode ? 1024 : 2048, touchMode ? 1024 : 2048);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchMode ? 1.5 : 2));
+    light.shadow.mapSize.set(touchMode ? 2048 : 4096, touchMode ? 2048 : 4096);
     useComposer = true;
   } else {
     renderer.setPixelRatio(1);
     light.shadow.mapSize.set(1024, 1024);
     useComposer = false;
   }
+  ssaoPass.enabled = q === 'high';
+  bloom.enabled = q === 'high';
+  if (world.setFogDetail) world.setFogDetail(q !== 'high');
   if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; }
   composer.setPixelRatio(renderer.getPixelRatio());
   onResize();
@@ -1722,6 +1784,7 @@ function onResize() {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  ssaoPass.setSize(Math.max(2, Math.floor(innerWidth * (isCoarse ? 0.55 : 0.8))), Math.max(2, Math.floor(innerHeight * (isCoarse ? 0.55 : 0.8))));
 }
 addEventListener('resize', onResize);
 
@@ -1788,6 +1851,8 @@ function loop() {
     updateBursts(visDt);
     updateShockwaves(visDt);
   }
+  if (gameState !== 'paused') { updateBlobShadows(); updateTrails(gameState === 'playing' ? dt : rawDt); }
+  gradePass.uniforms.uTime.value = rawTime;
   updateFloaters(rawDt);
 
   // bonfire crackle
@@ -1804,6 +1869,7 @@ function loop() {
   hurtFlashT = Math.max(0, hurtFlashT - rawDt * 2.1);
   ui.hurtFlash.style.opacity = (hurtFlashT * 0.85).toFixed(3);
 
+  renderer.shadowMap.needsUpdate = true;
   if (useComposer) composer.render();
   else renderer.render(scene, camera);
 }

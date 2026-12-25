@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TEX, rep } from './textures.js';
+import { buildVolumetrics } from './volumetrics.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[(Math.random() * arr.length) | 0];
@@ -64,17 +65,20 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(moonGlow);
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0x8296bd, 0x1c1712, 0.65));
+  scene.add(new THREE.HemisphereLight(0x8296bd, 0x1c1712, 0.8));
   const moonLight = new THREE.DirectionalLight(0xbdd0ff, 2.4);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-  Object.assign(moonLight.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 10, far: 180 });
+  Object.assign(moonLight.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 10, far: 180 });
   moonLight.shadow.camera.updateProjectionMatrix();
   moonLight.shadow.bias = -0.0004;
+  moonLight.shadow.intensity = 0.92;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
   scene.add(new THREE.AmbientLight(0x2a3040, 0.5));
+
+  const volumetrics = buildVolumetrics(scene, { moonDir, mobile });
 
   /* ---------- shared materials ---------- */
   const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
@@ -205,12 +209,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     });
     scene.add(g);
 
-    // fake moonlight shaft falling from the rose window toward the arena
-    const shaft = new THREE.Mesh(new THREE.ConeGeometry(4.2, 26, 20, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xaac0ee, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    shaft.position.set(-2.5, 8, -26);
-    shaft.rotation.set(0.5, 0, 0.18);
-    scene.add(shaft);
+    // (moonlight god-ray shafts now live in src/volumetrics.js)
   }
 
   /* ---------- south fog gate ---------- */
@@ -530,7 +529,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       if (f.swordMat) f.swordMat.emissiveIntensity = 1.35 + Math.sin(time * 2.4) * 0.4 + flick;
     }
     fogs.forEach((f, i) => { f.material.opacity = 0.42 + Math.sin(time * 0.8 + i * 2) * 0.1; });
+    volumetrics.update(dt, time);
   }
 
-  return { colliders, flames, moonLight, updateAsh, updateFlames };
+  return { colliders, flames, moonLight, updateAsh, updateFlames, fxObjects: volumetrics.fxObjects, setFogDetail: volumetrics.setFogDetail, ash };
 }
