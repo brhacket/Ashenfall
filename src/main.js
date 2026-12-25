@@ -10,7 +10,7 @@ import { makeBlobTexture, GradeShader, SwordTrail } from './fx.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TEX } from './textures.js';
 import SFX from './audio.js';
-import { buildWorld, BONFIRE_POS, SPAWN_POS, ARENA_LIM } from './world.js';
+import { buildWorld, BONFIRE_POS, SPAWN_POS, ARENA_LIM, FALLEN_POS } from './world.js';
 import { makeHumanoid, animateHumanoid, resetRigVisual, STRIKE_AT } from './humanoid.js';
 import './style.css';
 
@@ -40,7 +40,7 @@ const facingVec = (ent, out) => out.set(Math.sin(ent.facing), 0, Math.cos(ent.fa
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 function chestPos(ent, out) { return ent.rig.chestObj.getWorldPosition(out || tmpV); }
 function freshAnim(extra = {}) {
-  return { speed: 0, attack: null, rollT: -1, parryT: -1, drinkT: -1, hurt: 0, flash: 0, lurch: 0, stagger: false, dormant: 0, deathT: null, tele: false, headYaw: 0, ...extra };
+  return { speed: 0, attack: null, rollT: -1, parryT: -1, drinkT: -1, hurt: 0, flash: 0, lurch: 0, stagger: false, dormant: 0, deathT: null, tele: false, headYaw: 0, exhaust: 0, worry: 0, restSit: 0, victoryT: -1, celebrateT: -1, headPitch: 0, ...extra };
 }
 
 /* Spatial audio cue for an entity: distance attenuation + stereo pan from
@@ -475,6 +475,8 @@ function applyShortcutState(instant) {
   world.openGate(instant);
 }
 let firstRest = true;
+let seenBeats = new Set(); // one-time shared-experience moments (persisted in save)
+function beatOnce(name) { if (seenBeats.has(name)) return false; seenBeats.add(name); return true; }
 let cycle = 1;
 let bossDefeated = false;
 let rawTime = 0;
@@ -505,12 +507,13 @@ function loadSave() {
     if (d.upg) for (const t of ['vigor', 'endurance', 'strength']) upgrades[t] = clamp(d.upg[t] | 0, 0, UPGRADE_MAX);
     applyPlayerStats(true);
     shortcutOpen = !!d.shortcut;
+    if (Array.isArray(d.beats)) seenBeats = new Set(d.beats.filter(b => typeof b === 'string'));
     if (shortcutOpen) applyShortcutState(true);
   } catch (e) { /* fresh journey */ }
 }
 function saveGame() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest, upg: { ...upgrades }, shortcut: shortcutOpen }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest, upg: { ...upgrades }, shortcut: shortcutOpen, beats: [...seenBeats] }));
   } catch (e) { /* storage unavailable */ }
 }
 
@@ -607,6 +610,7 @@ function triggerPerfectDodge() {
   camPunch = Math.max(camPunch, 0.7);
   toast('PERFECT DODGE', 1100);
   SFX.perfectDodge();
+  if (beatOnce('perfect-first')) player.anim.celebrateT = 0; // first perfect dodge: he raises his sword
   tmpV.copy(entPos(player)); tmpV.y = 0.3;
   spawnBurst(tmpV, 0xcfe0ff, 16, 3.0, 0.5, 1, 0.06);
   spawnBurst(tmpV, 0xffffff, 7, 1.6, 0.35, -1, 0.045);
@@ -737,6 +741,7 @@ function killEnemy(ent, fromDir) {
   spawnBurst(tmpV, 0x9aa3b5, ent.isBoss ? 40 : 16, 2.4, 0.9, 2.5, 0.08);
   SFX.roar(false);
   addSouls(ent.soulsGain, entPos(ent));
+  if (!ent.isBoss && player.state !== 'dead') player.anim.victoryT = 0; // relief: sword lowers
   if (ent.isBoss) onBossKilled();
 }
 function addSouls(n, pos) {
@@ -1189,7 +1194,7 @@ function startLightAttack(step) {
   p.attackStep = step;
   p.struck = false;
   p.anim.attack = { t: 0, dur: 0.46, type: 'light', flip: step % 2 ? -1 : 1 };
-  p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1;
+  p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1; p.anim.victoryT = -1; p.anim.celebrateT = -1;
   SFX.attackCue('light');
 }
 function startHeavyAttack() {
@@ -1199,7 +1204,7 @@ function startHeavyAttack() {
   p.attackStep = 0;
   p.struck = false;
   p.anim.attack = { t: 0, dur: 0.82, type: 'heavy', flip: 1 };
-  p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1;
+  p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1; p.anim.victoryT = -1; p.anim.celebrateT = -1;
   SFX.attackCue('heavy');
 }
 function playerStrikeHit() {
@@ -1233,6 +1238,38 @@ function playerStrikeHit() {
 }
 
 const _prevPos = new THREE.Vector3();
+function updatePlayerFeelings(dt) {
+  const p = player, A = p.anim, pp = entPos(p);
+  const k = Math.min(1, dt * 4);
+  // exhaustion + worry drive the additive feeling layers in the pose driver
+  const exT = p.exhausted ? 1 : (p.stamina < p.maxStamina * 0.12 ? 0.55 : 0);
+  A.exhaust += (exT - (A.exhaust || 0)) * Math.min(1, dt * 3.2);
+  const hpFrac = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+  const woT = (hpFrac > 0 && hpFrac < 0.3) ? (0.3 - hpFrac) / 0.3 : 0;
+  A.worry += (woT - (A.worry || 0)) * k;
+  if (!resting) A.restSit += (0 - (A.restSit || 0)) * k;
+  if (A.victoryT != null && A.victoryT >= 0) { A.victoryT += dt / 1.4; if (A.victoryT > 1) A.victoryT = -1; }
+  if (A.celebrateT != null && A.celebrateT >= 0) { A.celebrateT += dt / 1.1; if (A.celebrateT > 1) A.celebrateT = -1; }
+  // ---- the knight notices things: his head turns toward what matters ----
+  let tx = null, tz = null, td = 1e9;
+  const consider = (x, z, maxD) => { const d = distXZ(pp, { x, z }); if (d < maxD && d < td) { td = d; tx = x; tz = z; } };
+  if (lockedTarget && lockedTarget.alive) consider(entPos(lockedTarget).x, entPos(lockedTarget).z, 17);
+  for (const e of enemies) if (e.alive && e.aggro) consider(entPos(e).x, entPos(e).z, 13);
+  if (stain) consider(stain.pos.x, stain.pos.z, 9);
+  consider(BONFIRE_POS.x, BONFIRE_POS.z, 8);
+  consider(FALLEN_POS.x, FALLEN_POS.z, 10);
+  let yawT = 0, pitchT = 0;
+  if (tx != null) {
+    const rel = angleDiff(p.facing, Math.atan2(tx - pp.x, tz - pp.z));
+    yawT = clamp(rel, -0.72, 0.72) * clamp(1 - td / 18, 0.25, 1);
+    pitchT = resting ? 0.3 : 0.06;
+  } else if (p.state === 'idle' && !resting) {
+    yawT = Math.sin(rawTime * 0.37) * 0.2 + Math.sin(rawTime * 0.83 + 1.7) * 0.08; // long-idle looking around
+  }
+  if (resting) yawT = 0;
+  A.headYaw += (yawT - (A.headYaw || 0)) * Math.min(1, dt * 5);
+  A.headPitch = (A.headPitch || 0) + (pitchT - (A.headPitch || 0)) * Math.min(1, dt * 5);
+}
 function updatePlayer(dt) {
   const p = player;
   const A = p.anim;
@@ -1249,6 +1286,8 @@ function updatePlayer(dt) {
   }
   if (resting) {
     A.speed = 0;
+    A.restSit = Math.min(1, (A.restSit || 0) + dt * 1.6);
+    updatePlayerFeelings(dt);
     animateHumanoid(p, dt, rawTime);
     return;
   }
@@ -1463,6 +1502,7 @@ function updatePlayer(dt) {
     }
   }
 
+  updatePlayerFeelings(dt);
   animateHumanoid(p, dt, rawTime);
 }
 
@@ -1569,6 +1609,7 @@ function buyUpgrade(track) {
   updateSoulsHUD(true);
   renderBonfire();
   SFX.pickup();
+  player.anim.celebrateT = 0; // the fire accepts the offering; he raises his sword
   chestPos(player, tmpV);
   spawnBurst(tmpV, 0xffc26e, 22, 3.2, 0.8, -1.2, 0.07);
   toast(`${track.toUpperCase()} UPGRADED`, 1300);
@@ -1579,6 +1620,8 @@ function openBonfire() {
   SFX.init(); SFX.resume();
   resting = true;
   bonfireOpen = true;
+  player.facing = Math.atan2(BONFIRE_POS.x - entPos(player).x, BONFIRE_POS.z - entPos(player).z);
+  player.rig.group.rotation.y = player.facing; // he sits facing the fire
   document.body.classList.add('bonfireOpen');
   clearKeys();
   joy.x = 0; joy.y = 0; joyId = null; joyBase.style.display = 'none';
@@ -1634,6 +1677,7 @@ function openShortcut() {
   SFX.chain(0.3, 0.85);
   SFX.stoneSettle(-0.2, 0.8);
   shake += 0.35;
+  player.anim.victoryT = 0;
   chestPos(player, tmpV);
   spawnBurst(tmpV, 0xbfae94, 26, 2.6, 0.7, 3.2, 0.08);
   toast('SHORTCUT OPENED — THE WAY BACK IS SHORT', 2800);
@@ -1823,6 +1867,7 @@ function updatePrompt() {
     stain = null;
     stainGroup.visible = false;
     SFX.stain();
+    player.anim.victoryT = 0; // he breathes again where he fell
     toast('SOULS RECOVERED', 1600);
     addSouls(amt, stainGroup.position);
   }

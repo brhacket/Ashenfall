@@ -434,7 +434,8 @@ export function resetRigVisual(rig) {
 
 // Central procedural pose driver. ent.anim fields:
 // speed, attack {t,dur,type,flip}|null, rollT (-1 off, else 0..1), parryT, drinkT,
-// hurt (0..1), flash (0..1), stagger (bool), dormant (0..1), deathT (null or seconds), tele (bool), headYaw
+// hurt (0..1), flash (0..1), stagger (bool), dormant (0..1), deathT (null or seconds), tele (bool), headYaw,
+// exhaust/worry/restSit (0..1 feelings layers), victoryT/celebrateT (-1 off else 0..1), headPitch
 //
 // The driver works in two layers:
 // 1) compute a target pose from locomotion / attack / reaction state;
@@ -451,7 +452,10 @@ export function animateHumanoid(ent, dt, time) {
   ent.walkPhase = (ent.walkPhase || 0) + dt * (2.9 + speed * 1.72) * (0.25 + 0.75 * mb);
   const phase = ent.walkPhase;
   const sw = Math.sin(phase);
-  const breath = Math.sin(time * 1.65 + seed);
+  const feelEx = clamp01(A.exhaust || 0), feelWo = clamp01(A.worry || 0);
+  // breathing is emotion: exhaustion slows and deepens it, worry makes it
+  // fast and shallow — the whole body (cape included) inherits the rhythm.
+  const breath = Math.sin(time * (1.65 - feelEx * 0.72 + feelWo * 1.35) + seed) * (1 + feelEx * 0.85 - feelWo * 0.22);
   const weight = Math.sin(time * 0.42 + seed * 1.7);
   const hitSide = Math.sin(seed * 12.9898) >= 0 ? 1 : -1;
 
@@ -664,6 +668,57 @@ export function animateHumanoid(ent, dt, time) {
     rig.rollG.rotation.y = 0;
     rig.rollG.rotation.z = damp(rig.rollG.rotation.z, 0, 16, dt);
     rig.rollG.position.y = damp(rig.rollG.position.y, 0.62, 20, dt);
+  }
+
+
+  // ---- feelings layer (additive: posture + breathing carry the emotion) ----
+  // Exhaustion collapses the body and hangs the arms; worry tightens the
+  // guard; resting sits the little figure down by the fire. Victory and
+  // celebration are short whole-body punctuation. All of it yields to
+  // attacks and rolls, which own the limbs while they run.
+  if (!rolling && !A.attack) {
+    const ex = feelEx, wo = feelWo;
+    if (ex > 0.001) {
+      torsoX += 0.34 * ex; headX += 0.4 * ex;
+      armRX = lerp(armRX, 0.2, ex * 0.8); armRZ = lerp(armRZ, -0.03, ex * 0.7);
+      elbowRX = lerp(elbowRX, -0.1, ex * 0.8);
+      armLX = lerp(armLX, -0.12, ex * 0.75); armLZ = lerp(armLZ, 0.1, ex * 0.7);
+      elbowLX = lerp(elbowLX, -0.18, ex * 0.75);
+      kneeRX += 0.13 * ex; kneeLX += 0.11 * ex;
+      bodyY -= 0.075 * ex; scaleY *= 1 - 0.028 * ex; scaleXZ *= 1 + 0.018 * ex;
+    }
+    if (wo > 0.001) {
+      torsoX += 0.07 * wo; bodyY -= 0.035 * wo;
+      kneeRX += 0.06 * wo; kneeLX += 0.06 * wo;
+      if (rig.shieldG) { armLX = lerp(armLX, -0.82, wo * 0.6); armLZ = lerp(armLZ, 0.56, wo * 0.6); elbowLX = lerp(elbowLX, -1.05, wo * 0.6); }
+      headY += Math.sin(time * 0.9 + seed) * 0.16 * wo;
+    }
+    const rs = clamp01(A.restSit || 0);
+    if (rs > 0.001) {
+      bodyY = lerp(bodyY, -0.62 - 0.3 * rs, rs);
+      legRX = lerp(legRX, -1.28, rs); legLX = lerp(legLX, -1.22, rs);
+      kneeRX = lerp(kneeRX, 1.18, rs); kneeLX = lerp(kneeLX, 1.08, rs);
+      armRX = lerp(armRX, 0.16, rs); armRZ = lerp(armRZ, -0.06, rs); elbowRX = lerp(elbowRX, -0.3, rs);
+      armLX = lerp(armLX, -0.52, rs); armLZ = lerp(armLZ, 0.22, rs); elbowLX = lerp(elbowLX, -0.72, rs);
+      torsoX = lerp(torsoX, 0.14, rs); headX = lerp(headX, 0.22, rs);
+      wristX = lerp(wristX, 0.25, rs);
+      scaleY *= 1 - 0.02 * rs;
+    }
+    if (A.victoryT != null && A.victoryT >= 0) {
+      const t = clamp01(A.victoryT);
+      const v = ss(0, 0.16, t) * (1 - ss(0.68, 1, t)); // relief: sword lowers, head lifts
+      armRX = lerp(armRX, 0.08, v); armRZ = lerp(armRZ, -0.05, v); elbowRX = lerp(elbowRX, -0.16, v);
+      headX = lerp(headX, -0.13, v); torsoX += -0.045 * v;
+      bodyY += 0.012 * v; wristX = lerp(wristX, 0.3, v);
+    }
+    if (A.celebrateT != null && A.celebrateT >= 0) {
+      const t = clamp01(A.celebrateT);
+      const c = ss(0, 0.18, t) * (1 - ss(0.62, 1, t)); // triumph: sword raised to the sky
+      armRX = lerp(armRX, -2.55, c); armRZ = lerp(armRZ, 0.18, c); elbowRX = lerp(elbowRX, -0.25, c);
+      headX = lerp(headX, -0.18, c); torsoX += -0.05 * c;
+      bodyY += Math.abs(Math.sin(t * Math.PI * 2)) * 0.035 * c;
+    }
+    headX += A.headPitch || 0;
   }
 
   // ---- elastic squash spring (volume-preserving; X compensates Y) ----
