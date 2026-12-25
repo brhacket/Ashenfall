@@ -1066,17 +1066,24 @@ let menuAngle = 0.6;
 let playerSprinting = false, playerMoving = false;
 
 function getMoveInput() {
-  // Self-healing keyboard state (keyHeld is defined with the key set below):
-  // a physically held key keeps refreshing its timestamp via auto-repeat,
-  // while a key stranded by a swallowed keyup — pointer-lock transitions are
-  // notorious for eating them — expires instead of cancelling movement
-  // forever (a stuck S exactly negated W: rooted, but mouse attacks fired).
-  // On each axis the most recently pressed direction wins.
+  // Keyboard state is physical (see the input section): keydown/keyup drive
+  // a Set, press stamps give newest-wins axes, and transition clears
+  // (blur / pointer-lock / pause) resync after focus changes. Self-healing
+  // here is only the opposite-pair net below.
   let x = 0, f = 0;
+  // Opposite-pair heal: both directions of an axis held at once means one
+  // keyup was swallowed (focus/pointer-lock transitions eat them). Drop the
+  // older press — newest-wins makes it inert anyway, so this can never cost
+  // movement, and it stops a stranded key from rooting the player.
+  const pairHeal = (a, b) => {
+    if (keyHeld(a) && keyHeld(b)) dropKey((keyStamp[a] || 0) < (keyStamp[b] || 0) ? a : b);
+  };
+  pairHeal('KeyW', 'KeyS'); pairHeal('ArrowUp', 'ArrowDown');
+  pairHeal('KeyA', 'KeyD'); pairHeal('ArrowLeft', 'ArrowRight');
   const fwd = keyHeld('KeyW') || keyHeld('ArrowUp'), back = keyHeld('KeyS') || keyHeld('ArrowDown');
   const left = keyHeld('KeyA') || keyHeld('ArrowLeft'), right = keyHeld('KeyD') || keyHeld('ArrowRight');
-  const tF = Math.max(keyTime.KeyW || 0, keyTime.ArrowUp || 0), tB = Math.max(keyTime.KeyS || 0, keyTime.ArrowDown || 0);
-  const tL = Math.max(keyTime.KeyA || 0, keyTime.ArrowLeft || 0), tR = Math.max(keyTime.KeyD || 0, keyTime.ArrowRight || 0);
+  const tF = Math.max(keyStamp.KeyW || 0, keyStamp.ArrowUp || 0), tB = Math.max(keyStamp.KeyS || 0, keyStamp.ArrowDown || 0);
+  const tL = Math.max(keyStamp.KeyA || 0, keyStamp.ArrowLeft || 0), tR = Math.max(keyStamp.KeyD || 0, keyStamp.ArrowRight || 0);
   f = fwd && back ? (tF >= tB ? 1 : -1) : fwd ? 1 : back ? -1 : 0;
   x = left && right ? (tR >= tL ? 1 : -1) : right ? 1 : left ? -1 : 0;
   x += joy.x; f += -joy.y;
@@ -1369,15 +1376,16 @@ function updatePlayer(dt) {
   const instSpeed = dt > 0.0001 ? Math.hypot(pp.x - _prevPos.x, pp.z - _prevPos.z) / dt : 0;
   A.speed = lerp(A.speed || 0, clamp(instSpeed, 0, 9), Math.min(1, dt * 10));
   // Pin watchdog: commanded velocity is up but displacement is ~zero for
-  // ~0.45 s — wedged on geometry/a body, or carrying a stranded input.
-  // Clear held keys (genuinely held keys re-register via auto-repeat within
-  // a frame or two) and nudge out along the wish direction.
+  // ~0.45 s — wedged on geometry. Nudge out along the wish direction.
+  // NEVER clear held keys here: auto-repeat is not guaranteed (slow OS
+  // repeat rates, embeds), so wiping keys mid-hold rooted the player until
+  // a manual re-press — the recurring "WASD dies after a kill" bug, since
+  // kills often end with the player pushing into the enemy/pillar.
   if (p.state === 'idle' && wishMag > 0.15 && instSpeed < 0.1 && Math.hypot(p._vel.x, p._vel.z) > 1.2) {
     p._pinT = (p._pinT || 0) + dt;
     if (p._pinT > 0.45) {
-      p._pinT = 0;
-      clearKeys();
-      pp.x += p._wish.x * 0.4; pp.z += p._wish.z * 0.4;
+      p._pinT = -0.75; // cooldown between nudges
+      pp.x += p._wish.x * 0.35; pp.z += p._wish.z * 0.35;
       resolveCollisions(pp, p.radius);
     }
   } else p._pinT = 0;
@@ -1673,14 +1681,33 @@ function updatePrompt() {
 }
 
 /* ================= input: keyboard & mouse ================= */
-const keys = new Set();
-const keyTime = {}; // last keydown (incl. auto-repeat) timestamp per code
-function clearKeys() { keys.clear(); for (const k in keyTime) delete keyTime[k]; }
+const keys = new Set(); // physically-down keys (best knowledge)
+const keyStamp = {}; // code -> press sequence # (set on absent->present only)
+const keySeen = {}; // code -> last keydown time incl. auto-repeat (liveness proof)
+const keyRepeated = new Set(); // codes that have produced auto-repeat events
+let keySeq = 0;
+function dropKey(code) {
+  keys.delete(code);
+  delete keyStamp[code]; delete keySeen[code]; keyRepeated.delete(code);
+}
+function clearKeys() {
+  keys.clear(); keyRepeated.clear();
+  for (const k in keyStamp) delete keyStamp[k];
+  for (const k in keySeen) delete keySeen[k];
+}
 function keyHeld(code) {
-  // Held keys auto-repeat every ~30-50 ms, refreshing keyTime; a stranded key
-  // (keyup swallowed during a pointer-lock transition) stops refreshing and
-  // expires after 3 s instead of haunting the input state forever.
-  return keys.has(code) && performance.now() - (keyTime[code] || 0) < 3000;
+  if (!keys.has(code)) return false;
+  // Liveness expiry applies ONLY to keys that have auto-repeated: a keyup
+  // swallowed at a focus transition stops repeats forever, so that stranded
+  // entry expires instead of haunting input. Keys in environments without
+  // auto-repeat (slow OS repeat rates, embeds) are trusted as physical —
+  // the previous unconditional 3 s expiry silently dropped genuinely held
+  // keys there, rooting the player mid-walk.
+  if (keyRepeated.has(code) && performance.now() - (keySeen[code] || 0) > 3000) {
+    dropKey(code);
+    return false;
+  }
+  return true;
 }
 let locked = false;
 function requestLockDesktop() {
@@ -1692,8 +1719,10 @@ function requestLockDesktop() {
 }
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.repeat) keyRepeated.add(e.code);
+  else if (!keys.has(e.code)) keyStamp[e.code] = ++keySeq; // press order for newest-wins axes
   keys.add(e.code);
-  keyTime[e.code] = performance.now();
+  keySeen[e.code] = performance.now();
   if (e.repeat) return;
   if (gameState === 'menu' && (e.code === 'Enter' || e.code === 'Space')) { SFX.init(); startGame(); return; }
   if (e.code === 'KeyP') {
@@ -1712,7 +1741,7 @@ addEventListener('keydown', e => {
     case 'KeyK': press('heavy'); break;
   }
 });
-addEventListener('keyup', e => { keys.delete(e.code); delete keyTime[e.code]; });
+addEventListener('keyup', e => dropKey(e.code));
 addEventListener('blur', () => clearKeys());
 
 let dragging = false, dragMoved = 0, lastMX = 0, lastMY = 0;
