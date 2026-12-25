@@ -58,7 +58,7 @@
   <button class="tbtn" id="btnParry" aria-label="Parry"><span class="ticon">✦</span><span class="tlabel">PARRY</span></button>
   <button class="tbtn" id="btnFlask" aria-label="Flask"><span class="ticon">⚗</span><span class="tlabel">FLASK</span></button>
   <button class="tbtn" id="btnLock" aria-label="Lock on"><span class="ticon">🎯</span><span class="tlabel">LOCK</span></button>
-  <button class="tbtn pill" id="btnInteract"><span class="tlabel" id="interactLabel">REST AT BONFIRE</span></button>
+  <button class="tbtn pill" id="btnInteract"><span class="tlabel" id="interactLabel">BONFIRE</span></button>
   <button class="tbtn" id="btnPauseT" aria-label="Pause"><span class="ticon">❚❚</span></button>
 </div>
 
@@ -75,7 +75,7 @@
       <div><kbd>LMB</kbd> Attack</div><div><kbd>RMB</kbd> Heavy attack</div>
       <div><kbd>SPACE</kbd> Roll</div><div><kbd>F</kbd> Parry (just before the hit)</div>
       <div><kbd>Q</kbd> Lock-on</div><div><kbd>R</kbd> Flask</div>
-      <div><kbd>SHIFT</kbd> Sprint</div><div><kbd>E</kbd> Rest at bonfire</div>
+      <div><kbd>SHIFT</kbd> Sprint</div><div><kbd>E</kbd> Bonfire — rest &amp; upgrade</div>
     </div>
     <div class="controls touch">
       <div>🕹 Left thumb — Move joystick</div><div>👉 Right thumb drag — Camera</div>
@@ -87,6 +87,40 @@
       <button class="btnMini toggleQualityBtn">Graphics: <span class="qLabel">High</span></button>
       <button class="btnMini toggleSoundBtn">Sound: <span class="sLabel">On</span></button>
     </div>
+  </div>
+</div>
+
+<!-- ============ BONFIRE (rest & upgrades) ============ -->
+<div id="bonfireScreen" class="screen hidden">
+  <div class="panel bonfirePanel">
+    <div class="ornament">✦</div>
+    <h2>BONFIRE</h2>
+    <p class="panelText">Rest, and spend souls to grow stronger.<br/>The fallen stir again beyond the firelight.</p>
+    <div class="bonfireSouls">◆ <span id="bonfireSouls">0</span> SOULS</div>
+    <div class="upgRow">
+      <div class="upgInfo">
+        <div class="upgName">❤ Vigor <span id="upgVigorLv" class="upgLv"></span></div>
+        <div class="upgDesc" id="upgVigorDesc"></div>
+      </div>
+      <button id="buyVigor" class="btnSouls upgBtn">—</button>
+    </div>
+    <div class="upgRow">
+      <div class="upgInfo">
+        <div class="upgName">⚡ Endurance <span id="upgEndLv" class="upgLv"></span></div>
+        <div class="upgDesc" id="upgEndDesc"></div>
+      </div>
+      <button id="buyEndurance" class="btnSouls upgBtn">—</button>
+    </div>
+    <div class="upgRow">
+      <div class="upgInfo">
+        <div class="upgName">⚔ Strength <span id="upgStrLv" class="upgLv"></span></div>
+        <div class="upgDesc" id="upgStrDesc"></div>
+      </div>
+      <button id="buyStrength" class="btnSouls upgBtn">—</button>
+    </div>
+    <button id="btnLeaveBonfire" class="btnSouls big">LEAVE BONFIRE</button>
+    <div class="panelHint pc">E leave · 1 / 2 / 3 upgrade</div>
+    <div class="panelHint touchHint">Tap LEAVE BONFIRE when ready</div>
   </div>
 </div>
 

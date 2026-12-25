@@ -254,6 +254,26 @@ function updateFloaters(dt) {
 }
 
 /* ================= entities ================= */
+/* Bonfire progression: souls are spent on Vigor (max HP), Endurance (max
+   stamina + regen) and Strength (sword damage). Persisted in the save. */
+const UPGRADE_MAX = 10, VIGOR_PER = 18, ENDURANCE_PER = 10, STRENGTH_PER = 0.08;
+const upgrades = { vigor: 0, endurance: 0, strength: 0 };
+const playerMaxHp = () => 220 + upgrades.vigor * VIGOR_PER;
+const playerMaxStamina = () => 100 + upgrades.endurance * ENDURANCE_PER;
+const staminaRegenRate = () => 36 + upgrades.endurance * 1.5;
+const swordDamageMul = () => 1 + upgrades.strength * STRENGTH_PER;
+function upgradeCost(track) {
+  const lv = upgrades[track];
+  if (lv >= UPGRADE_MAX) return null;
+  return Math.round((100 * Math.pow(1.5, lv)) / 10) * 10;
+}
+function applyPlayerStats(refill = false) {
+  player.maxHp = playerMaxHp();
+  player.maxStamina = playerMaxStamina();
+  player.hp = clamp(player.hp, 0, player.maxHp);
+  player.stamina = clamp(player.stamina, 0, player.maxStamina);
+  if (refill) { player.hp = player.maxHp; player.stamina = player.maxStamina; player.exhausted = false; }
+}
 function createPlayer() {
   const rig = makeHumanoid({
     helmet: 'knight', armor: 0x9fb0c4, cloth: 0x6e1f28, trim: 0xc9a86a,
@@ -264,7 +284,7 @@ function createPlayer() {
   scene.add(rig.group);
   return {
     rig, isPlayer: true, phaseSeed: 3.3, hunch: 0.02,
-    maxHp: 220, hp: 220, stamina: 100, exhausted: false, staminaDelay: 0,
+    maxHp: playerMaxHp(), hp: playerMaxHp(), stamina: playerMaxStamina(), maxStamina: playerMaxStamina(), exhausted: false, staminaDelay: 0,
     flask: 3, maxFlask: 3, souls: 0,
     state: 'idle', stateT: 0, facing: Math.PI, radius: 0.55,
     kb: new THREE.Vector3(), healRemaining: 0, healSparkT: 0,
@@ -428,6 +448,7 @@ let stain = null;
 let gameState = 'menu'; // menu | playing | paused | dead | victory
 let startedOnce = false;
 let resting = false;
+let bonfireOpen = false; // bonfire menu open (resting locks movement meanwhile)
 let firstRest = true;
 let cycle = 1;
 let bossDefeated = false;
@@ -456,11 +477,13 @@ function loadSave() {
     cycle = Math.max(1, d.cycle | 0 || 1);
     bossDefeated = !!d.bossDefeated;
     firstRest = !d.lit;
+    if (d.upg) for (const t of ['vigor', 'endurance', 'strength']) upgrades[t] = clamp(d.upg[t] | 0, 0, UPGRADE_MAX);
+    applyPlayerStats(true);
   } catch (e) { /* fresh journey */ }
 }
 function saveGame() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ souls: player.souls, cycle, bossDefeated, lit: !firstRest, upg: { ...upgrades } }));
   } catch (e) { /* storage unavailable */ }
 }
 
@@ -511,13 +534,13 @@ function refreshObjective() {
   ui.objective.innerHTML = t;
 }
 function refreshPromptText() {
-  ui.prompt.textContent = touchMode ? '⚗ TAP “REST” AT BONFIRE' : 'E — REST AT BONFIRE';
+  ui.prompt.textContent = touchMode ? '⚗ TAP “BONFIRE”' : 'E — BONFIRE · REST & UPGRADE';
 }
 function updateHUD() {
   const hf = clamp(player.hp / player.maxHp, 0, 1);
   ui.hpFill.style.transform = `scaleX(${hf})`;
   ui.hpGhost.style.transform = `scaleX(${hf})`;
-  ui.stFill.style.transform = `scaleX(${clamp(player.stamina / 100, 0, 1)})`;
+  ui.stFill.style.transform = `scaleX(${clamp(player.stamina / player.maxStamina, 0, 1)})`;
   ui.stWrap.classList.toggle('exhausted', player.exhausted);
   document.body.classList.toggle('lowhp', gameState === 'playing' && player.hp < player.maxHp * 0.3 && player.hp > 0);
   const bossEngaged = boss.alive && !['dormant', 'dead', 'gone'].includes(boss.state);
@@ -621,6 +644,7 @@ function setAggro(ent) {
 function damageEnemy(ent, amt, heavy, hitPos, fromDir, opts = {}) {
   if (!ent.alive || ent.state === 'dormant' || ent.state === 'waking' || ent.state === 'dead' || ent.state === 'gone') return;
   const staggered = ent.staggerT > 0;
+  amt *= swordDamageMul(); // Strength upgrades sharpen every player blow (incl. riposte)
   const finalAmt = amt * (staggered ? 1.5 : 1);
   ent.hp -= finalAmt;
   spawnFloat(hitPos, String(Math.round(finalAmt)), (heavy || staggered) ? 'crit' : 'gold');
@@ -1369,8 +1393,8 @@ function updatePlayer(dt) {
 
   // stamina regen
   if (p.staminaDelay > 0) p.staminaDelay -= dt;
-  else if (!playerSprinting) p.stamina = Math.min(100, p.stamina + 36 * dt);
-  if (p.exhausted && p.stamina > 28) p.exhausted = false;
+  else if (!playerSprinting) p.stamina = Math.min(p.maxStamina, p.stamina + staminaRegenRate() * dt);
+  if (p.exhausted && p.stamina > p.maxStamina * 0.28) p.exhausted = false;
 
   // actual speed (for animation) + footsteps
   const instSpeed = dt > 0.0001 ? Math.hypot(pp.x - _prevPos.x, pp.z - _prevPos.z) / dt : 0;
@@ -1461,7 +1485,7 @@ function respawnPlayer() {
   p.facing = Math.PI;
   p.rig.group.rotation.y = Math.PI;
   p.hp = p.maxHp;
-  p.stamina = 100;
+  p.stamina = p.maxStamina;
   p.exhausted = false;
   p.flask = p.maxFlask;
   refreshFlaskHUD();
@@ -1481,34 +1505,100 @@ function respawnPlayer() {
   if (!touchMode) requestLockDesktop();
 }
 const pp0 = new THREE.Vector3();
-function restAtBonfire() {
-  if (gameState !== 'playing' || resting || player.state === 'dead') return;
+function renderBonfire() {
+  $('bonfireSouls').textContent = player.souls.toLocaleString('en-US');
+  const fmtRegen = v => (Math.round(v * 10) / 10).toString();
+  const setRow = (track, lvId, descId, btnId, descNow, descNext) => {
+    const lv = upgrades[track];
+    $(lvId).textContent = lv >= UPGRADE_MAX ? '· MAX' : `· Lv ${lv}/${UPGRADE_MAX}`;
+    $(descId).textContent = lv >= UPGRADE_MAX ? descNow : descNext;
+    const btn = $(btnId);
+    const cost = upgradeCost(track);
+    btn.disabled = cost === null || player.souls < cost;
+    btn.textContent = cost === null ? 'MAXED' : `◆ ${cost.toLocaleString('en-US')}`;
+  };
+  setRow('vigor', 'upgVigorLv', 'upgVigorDesc', 'buyVigor',
+    `Health ${playerMaxHp()}`, `Health ${playerMaxHp()} → ${playerMaxHp() + VIGOR_PER}`);
+  setRow('endurance', 'upgEndLv', 'upgEndDesc', 'buyEndurance',
+    `Energy ${playerMaxStamina()} · Regen ${fmtRegen(staminaRegenRate())}/s`,
+    `Energy ${playerMaxStamina()} → ${playerMaxStamina() + ENDURANCE_PER} · Regen ${fmtRegen(staminaRegenRate())} → ${fmtRegen(staminaRegenRate() + 1.5)}/s`);
+  const dmgNow = Math.round((swordDamageMul() - 1) * 100);
+  setRow('strength', 'upgStrLv', 'upgStrDesc', 'buyStrength',
+    `Sword damage +${dmgNow}%`, `Sword damage +${dmgNow}% → +${dmgNow + Math.round(STRENGTH_PER * 100)}%`);
+}
+function buyUpgrade(track) {
+  if (!bonfireOpen) return;
+  const cost = upgradeCost(track);
+  if (cost === null) { toast('ALREADY AT MAX', 1000); SFX.deny(); return; }
+  if (player.souls < cost) { toast('NOT ENOUGH SOULS', 1200); SFX.deny(); return; }
+  player.souls -= cost;
+  upgrades[track]++;
+  applyPlayerStats(true); // the fire soothes you whole at the new limits
+  player.flask = player.maxFlask;
+  refreshFlaskHUD();
+  saveGame();
+  updateSoulsHUD(true);
+  renderBonfire();
+  SFX.pickup();
+  chestPos(player, tmpV);
+  spawnBurst(tmpV, 0xffc26e, 22, 3.2, 0.8, -1.2, 0.07);
+  toast(`${track.toUpperCase()} UPGRADED`, 1300);
+}
+function openBonfire() {
+  if (gameState !== 'playing' || player.state === 'dead') return;
   if (distXZ(entPos(player), BONFIRE_POS) > 3.6) return;
-  resting = true;
   SFX.init(); SFX.resume();
-  SFX.restChord();
-  ui.fade.classList.add('on');
+  resting = true;
+  bonfireOpen = true;
+  document.body.classList.add('bonfireOpen');
+  clearKeys();
+  joy.x = 0; joy.y = 0; joyId = null; joyBase.style.display = 'none';
   ui.prompt.classList.remove('show');
   ui.interactBtn.classList.remove('show');
+  promptShown = false;
+  ui.fade.classList.add('on');
+  SFX.restChord();
+  if (!touchMode && document.pointerLockElement) {
+    suppressLockPause = true; // unlocking for the menu must not pause the game
+    document.exitPointerLock?.();
+  }
   setTimeout(() => {
-    player.hp = player.maxHp;
+    if (!bonfireOpen) return; // closed during the fade — cancel the rest
+    applyPlayerStats(true);
     player.flask = player.maxFlask;
     refreshFlaskHUD();
-    player.stamina = 100;
-    player.exhausted = false;
     resetAllEnemies();
     saveGame();
     if (firstRest) {
       firstRest = false;
-      showBanner('BONFIRE LIT', 'REST, ASHEN ONE — BUT THE FALLEN HUNGER AGAIN', 3000);
+      showBanner('BONFIRE LIT', 'REST, ASHEN ONE — SPEND SOULS TO GROW STRONGER', 3000);
       saveGame();
     } else {
       toast('RESTED — THE FALLEN STIR AGAIN', 2000);
     }
     ui.fade.classList.remove('on');
-    resting = false;
-  }, 700);
+    renderBonfire();
+    $('bonfireScreen').classList.remove('hidden');
+  }, 650);
 }
+function closeBonfire() {
+  if (!bonfireOpen) return;
+  bonfireOpen = false;
+  resting = false;
+  $('bonfireScreen').classList.add('hidden');
+  document.body.classList.remove('bonfireOpen');
+  ui.fade.classList.remove('on');
+  clearKeys();
+  if (!touchMode) requestLockDesktop();
+}
+function restAtBonfire() {
+  if (bonfireOpen) { closeBonfire(); return; }
+  openBonfire();
+}
+$('buyVigor').addEventListener('click', () => buyUpgrade('vigor'));
+$('buyEndurance').addEventListener('click', () => buyUpgrade('endurance'));
+$('buyStrength').addEventListener('click', () => buyUpgrade('strength'));
+$('btnLeaveBonfire').addEventListener('click', closeBonfire);
 function showVictory() {
   gameState = 'victory';
   document.body.classList.remove('playing');
@@ -1726,11 +1816,19 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (gameState === 'menu' && (e.code === 'Enter' || e.code === 'Space')) { SFX.init(); startGame(); return; }
   if (e.code === 'KeyP') {
+    if (bonfireOpen) { closeBonfire(); return; }
     if (gameState === 'playing') pauseGame();
     else if (gameState === 'paused') resumeGame();
     return;
   }
   if (gameState !== 'playing') return;
+  if (bonfireOpen) { // menu input only — never queue combat behind the panel
+    if (e.code === 'KeyE' || e.code === 'Escape') closeBonfire();
+    else if (e.code === 'Digit1') buyUpgrade('vigor');
+    else if (e.code === 'Digit2') buyUpgrade('endurance');
+    else if (e.code === 'Digit3') buyUpgrade('strength');
+    return;
+  }
   switch (e.code) {
     case 'Space': press('roll'); break;
     case 'KeyF': press('parry'); break;
@@ -1784,7 +1882,7 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) suppressLockPause = false;
   else {
     clearKeys(); // keyups during the lock transition can be swallowed — resync now
-    if (gameState === 'playing' && startedOnce && !touchMode && !suppressLockPause) pauseGame();
+    if (gameState === 'playing' && startedOnce && !touchMode && !suppressLockPause && !bonfireOpen) pauseGame();
   }
 });
 document.addEventListener('visibilitychange', () => {
