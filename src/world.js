@@ -14,26 +14,69 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   const colliders = [];
   const flames = []; // {group, planes, light, base, phase, swordMat}
   const fogs = [];
-  const clouds = []; // {group, speed}
+  const clouds = []; // {obj, speed} — drifting smoke-bank sprites
   const grassUniform = { value: 0 }; // shared wind time for grass + flowers
+  const skyTimeU = { value: 0 }; // shared sky shader time
+  const emberMats = [], smokeVents = [], banners = [], swingChains = []; // animated dressing
 
-  /* ---------- sky, stars, moon ---------- */
+  /* ---------- Ashenfall sky: smoldering ash dome, smoke banks, ember sun ----------
+     Layered skybox craft (dev research): gradient dome + drifting fbm smoke +
+     a muted ember sun disc/halo + far silhouette ridges/towers that the fog
+     melts into the horizon. Replaces the square-sun / slab-cloud Minecraft sky. */
+  const moonDir = new THREE.Vector3(-0.62, 0.26, 0.60).normalize(); // low WSW ember sun
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(320, 24, 16),
+    new THREE.SphereGeometry(320, 32, 20),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x4f83c4) },
-        mid: { value: new THREE.Color(0xf49a8e) },
-        hor: { value: new THREE.Color(0xffc98f) },
+        sunDir: { value: moonDir },
+        uTime: skyTimeU,
+        zen: { value: new THREE.Color(0x241e30) },
+        mid: { value: new THREE.Color(0x5c4149) },
+        low: { value: new THREE.Color(0x8a4f36) },
+        hor: { value: new THREE.Color(0xc97a44) },
+        sunCol: { value: new THREE.Color(0xff9a4d) },
+        fogTint: { value: new THREE.Color(0xb0764e) },
       },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
-        void main(){ float h = normalize(vP).y;
-          vec3 c = h > 0.18 ? mix(mid, top, smoothstep(0.10, 0.55, h)) : mix(hor, mid, smoothstep(-0.08, 0.18, h));
-          gl_FragColor = vec4(c, 1.0); }`,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `
+        varying vec3 vDir;
+        uniform vec3 sunDir, zen, mid, low, hor, sunCol, fogTint;
+        uniform float uTime;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+                     mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+        }
+        float fbm(vec2 p){
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++){ v += a * vnoise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.55; }
+          return v;
+        }
+        void main(){
+          vec3 dir = normalize(vDir);
+          float h = dir.y;
+          vec3 col = mix(hor, low, smoothstep(-0.02, 0.16, h));
+          col = mix(col, mid, smoothstep(0.12, 0.42, h));
+          col = mix(col, zen, smoothstep(0.38, 0.85, h));
+          float sunAmt = max(dot(dir, sunDir), 0.0);
+          vec2 suv = dir.xz / (0.28 + max(h, 0.0));
+          float sm = fbm(suv * 1.1 + vec2(uTime * 0.010, uTime * 0.004));
+          float sm2 = fbm(suv * 2.7 - vec2(uTime * 0.016, 0.0));
+          float cloudBand = smoothstep(0.0, 0.25, h) * (1.0 - smoothstep(0.55, 0.95, h));
+          col *= 1.0 - cloudBand * smoothstep(0.45, 0.85, sm) * 0.55; // dark smoke banks
+          col += sunCol * pow(sunAmt, 5.0) * (0.25 + 0.75 * cloudBand * sm2) * 0.55; // ember-lit smoke
+          float disc = smoothstep(0.99935, 0.99965, sunAmt);
+          float halo = pow(sunAmt, 90.0) * 0.9 + pow(sunAmt, 8.0) * 0.22;
+          float smokeBlock = 1.0 - cloudBand * smoothstep(0.35, 0.8, sm) * 0.75;
+          col += (disc * 3.2 + halo) * sunCol * smokeBlock; // muted disc glowing through smoke
+          col = mix(col, fogTint, (1.0 - smoothstep(-0.06, 0.10, h)) * 0.85); // ash horizon band
+          gl_FragColor = vec4(col, 1.0);
+        }`,
     })
   );
+  sky.frustumCulled = false;
   scene.add(sky);
 
   {
@@ -50,49 +93,47 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     const stars = new THREE.Points(geo, new THREE.PointsMaterial({
       color: 0xcdd8ff, size: 1.5, sizeAttenuation: false, transparent: true, opacity: 0.85, fog: false, depthWrite: false,
     }));
-    stars.visible = false; // daylight now — no stars
+    stars.visible = false; // ash-choked sky — no stars
     scene.add(stars);
   }
 
-  const moonDir = new THREE.Vector3(-0.62, 0.26, 0.60).normalize(); // sun ~16 deg up in the WSW: raking warm light on the facade, long shadows across the court
-  const moon = new THREE.Mesh(new THREE.PlaneGeometry(24, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffe3a8, fog: false, toneMapped: false }));
-  moon.material.color.multiplyScalar(2.4);
-  moon.position.copy(moonDir).multiplyScalar(290);
-  moon.lookAt(0, 0, 0);
-  scene.add(moon);
-  const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: TEX.glow, color: 0xffbe78, transparent: true, opacity: 0.6, fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  moonGlow.scale.setScalar(95);
-  moonGlow.position.copy(moon.position);
-  scene.add(moonGlow);
-
-  /* ---------- blocky voxel clouds: flat Minecraft-style slabs, sunset-lit ---------- */
+  /* Far silhouette ring: ridges + broken towers merged into ONE draw call,
+     unlit and fog-melted — sells a huge dead world beyond the walls. */
   {
-    const cloudMats = [0xffedda, 0xffe3cf, 0xf7e3d8].map(c =>
-      new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, emissive: c, emissiveIntensity: 0.10 }));
+    const silGeos = [];
+    const put = (geo, x, y, z, ry) => { geo.rotateY(ry); geo.translate(x, y, z); silGeos.push(geo); };
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + rnd(-0.12, 0.12), rad = rnd(168, 238);
+      const hgt = rnd(24, 60);
+      put(new THREE.ConeGeometry(rnd(18, 38), hgt, 5 + ((Math.random() * 3) | 0)), Math.cos(a) * rad, hgt / 2 - 6, Math.sin(a) * rad, rnd(0, 3));
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = rnd(0, Math.PI * 2), rad = rnd(150, 210), hgt = rnd(26, 52);
+      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      put(new THREE.CylinderGeometry(rnd(2.6, 4.2), rnd(4, 6), hgt, 7), x, hgt / 2 - 4, z, rnd(0, 3));
+      if (Math.random() < 0.6) put(new THREE.ConeGeometry(rnd(3.4, 5), rnd(7, 12), 7), x, hgt + 3, z, rnd(0, 3));
+    }
+    const sil = new THREE.Mesh(mergeGeometries(silGeos), new THREE.MeshBasicMaterial({ color: 0x3a2a24, fog: true }));
+    sil.matrixAutoUpdate = false; sil.updateMatrix();
+    scene.add(sil);
+  }
+
+  /* Drifting smoke banks: large soft sprites (fake volumetrics, a few calls). */
+  {
     for (let i = 0; i < (mobile ? 7 : 11); i++) {
-      const g = new THREE.Group();
-      const puffs = 3 + ((Math.random() * 4) | 0);
-      let x = 0;
-      for (let j = 0; j < puffs; j++) {
-        const w2 = rnd(16, 40), h2 = rnd(2.2, 4.2), d2 = rnd(7, 15);
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), pick(cloudMats));
-        m.position.set(x + w2 / 2, rnd(-0.7, 0.7), rnd(-3, 3));
-        g.add(m);
-        x += w2 * rnd(0.5, 0.78);
-      }
-      const ang = rnd(0, Math.PI * 2), rad = rnd(150, 240);
-      g.position.set(Math.cos(ang) * rad, rnd(55, 92), Math.sin(ang) * rad);
-      g.rotation.y = rnd(0, Math.PI);
-      scene.add(g);
-      clouds.push({ group: g, speed: rnd(0.7, 1.6) });
+      const mat = new THREE.SpriteMaterial({ map: TEX.smokePuff, color: 0x9a7a62, transparent: true, opacity: rnd(0.16, 0.3), depthWrite: false, fog: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(rnd(90, 170), rnd(26, 46), 1);
+      const ang = rnd(0, Math.PI * 2), rad = rnd(135, 230);
+      sp.position.set(Math.cos(ang) * rad, rnd(52, 96), Math.sin(ang) * rad);
+      mat.rotation = rnd(0, Math.PI);
+      scene.add(sp);
+      clouds.push({ obj: sp, speed: rnd(0.8, 2.0) });
     }
   }
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0x8fb4e8, 0x6e5a38, 0.78));
+  scene.add(new THREE.HemisphereLight(0x767fb0, 0x6b4e33, 0.85));
   const moonLight = new THREE.DirectionalLight(0xff9a4d, 3.0);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
@@ -103,7 +144,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonLight.shadow.intensity = 0.82;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
-  scene.add(new THREE.AmbientLight(0xbdd0f0, 0.16));
+  scene.add(new THREE.AmbientLight(0xc0a68e, 0.14));
 
   let volumetrics;
   try {
@@ -357,23 +398,53 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
 
   /* ---------- rubble & ash tufts (instanced) ---------- */
   {
+    /* Chunked instancing (large-world prep): placements are filed into grid
+       cells; each non-empty cell gets its own InstancedMesh with a tight
+       computed bounding sphere, so frustum culling skips whole cells and the
+       map can grow huge without one always-drawn mega-pool. */
+    const buildChunked = (geo, mat, placements, cell = 22, castShadow = false) => {
+      const byCell = new Map();
+      for (const p of placements) {
+        const key = Math.floor((p.x + 80) / cell) + ':' + Math.floor((p.z + 80) / cell);
+        let list = byCell.get(key);
+        if (!list) byCell.set(key, list = []);
+        list.push(p);
+      }
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      for (const list of byCell.values()) {
+        const im = new THREE.InstancedMesh(geo, mat, list.length);
+        list.forEach((p, i) => {
+          e.set(p.rx || 0, p.ry || 0, p.rz || 0); q.setFromEuler(e);
+          sc.set(p.sx ?? 1, p.sy ?? 1, p.sz ?? 1);
+          v.set(p.x, p.y || 0, p.z);
+          m4.compose(v, q, sc);
+          im.setMatrixAt(i, m4);
+          if (p.color) im.setColorAt(i, p.color);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        im.computeBoundingSphere();
+        im.matrixAutoUpdate = false; im.updateMatrix();
+        im.castShadow = castShadow; im.receiveShadow = true;
+        scene.add(im);
+        volumetrics.fxObjects.push(im);
+      }
+    };
+
     const rockGeo = new THREE.DodecahedronGeometry(0.5, 0);
     const rockMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xa79a83, roughness: 1, flatShading: true });
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, mobile ? 90 : 150);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-    let placed = 0, guard = 0;
-    while (placed < rocks.count && guard++ < 3000) {
-      const x = rnd(-35, 35), z = rnd(-35, 35);
-      if (Math.hypot(x, z - 24) < 4 || Math.hypot(x, z) < 3) continue;
-      e.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); q.setFromEuler(e);
-      const s = rnd(0.25, 1.15);
-      sc.set(s, s * rnd(0.45, 0.75), s);
-      v.set(x, 0.12 * s, z);
-      m4.compose(v, q, sc);
-      rocks.setMatrixAt(placed++, m4);
+    const rockSpots = [];
+    {
+      const want = mobile ? 90 : 150;
+      let guard = 0;
+      while (rockSpots.length < want && guard++ < 3000) {
+        const x = rnd(-35, 35), z = rnd(-35, 35);
+        if (Math.hypot(x, z - 24) < 4 || Math.hypot(x, z) < 3) continue;
+        const s = rnd(0.25, 1.15);
+        rockSpots.push({ x, z, y: 0.12 * s, rx: rnd(0, 3), ry: rnd(0, 3), rz: rnd(0, 3), sx: s, sy: s * rnd(0.45, 0.75), sz: s });
+      }
     }
-    rocks.castShadow = true; rocks.receiveShadow = true;
-    scene.add(rocks);
+    buildChunked(rockGeo, rockMat, rockSpots, 22, true);
 
     /* ----- vegetation (rebuilt from research) -----
        Stone/earth texture carries the colour read; instanced clump geometry
@@ -457,13 +528,11 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         #endif`);
     };
     const grassCount = mobile ? 1700 : 3600;
-    const clumps = new THREE.InstancedMesh(clumpGeo, grassMat, grassCount);
-    clumps.frustumCulled = false;
     const grassPalette = [0x5f9e4a, 0x6fae52, 0x4e8a3e, 0x5f9e4a, 0x79c05a, 0x91bd59, 0xbfb755];
+    const grassSpots = [];
     {
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-      let placed = 0, guard = 0;
-      while (placed < grassCount && guard++ < grassCount * 30) {
+      let guard = 0;
+      while (grassSpots.length < grassCount && guard++ < grassCount * 30) {
         let x, z;
         if (Math.random() < 0.78) { // clustered at anchors (roots, bases, wall feet)
           const an = pick(vegAnchors);
@@ -475,23 +544,13 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         }
         if (Math.abs(x) > 36.5 || Math.abs(z) > 36.5) continue;
         if (!clearOfProps(x, z)) continue;
-        e.set(rnd(-0.12, 0.12), rnd(0, Math.PI * 2), rnd(-0.12, 0.12)); q.setFromEuler(e);
         const s = rnd(0.85, 1.55);
-        sc.set(s, s * rnd(0.75, 1.3), s);
-        v.set(x, 0.01, z);
-        m4.compose(v, q, sc);
-        clumps.setMatrixAt(placed, m4);
         const col = new THREE.Color(pick(grassPalette));
         col.offsetHSL(rnd(-0.015, 0.02), rnd(-0.03, 0.03), rnd(-0.045, 0.045));
-        clumps.setColorAt(placed, col);
-        placed++;
+        grassSpots.push({ x, z, y: 0.01, rx: rnd(-0.12, 0.12), ry: rnd(0, Math.PI * 2), rz: rnd(-0.12, 0.12), sx: s, sy: s * rnd(0.75, 1.3), sz: s, color: col });
       }
-      clumps.count = placed;
     }
-    if (clumps.instanceColor) clumps.instanceColor.needsUpdate = true;
-    clumps.receiveShadow = true;
-    scene.add(clumps);
-    volumetrics.fxObjects.push(clumps); // blades stay out of the SSAO prepasses
+    buildChunked(clumpGeo, grassMat, grassSpots, 16, false); // blades stay out of SSAO via fxObjects
 
     /* ----- flowers: small voxel heads at grass height, one colour per patch ----- */
     const flowerData = [];
@@ -525,32 +584,158 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       pg.translate(0, 0.365, 0);
       petalGeos.push(pg);
     }
-    const stemMesh = new THREE.InstancedMesh(mergeGeometries(stemGeos),
-      new THREE.MeshStandardMaterial({ color: 0x5d7f3a, roughness: 1 }), flowerData.length);
-    const headMesh = new THREE.InstancedMesh(mergeGeometries(petalGeos),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), flowerData.length);
-    const centerGeo = new THREE.BoxGeometry(0.075, 0.055, 0.075);
-    centerGeo.translate(0, 0.36, 0);
-    const centerMesh = new THREE.InstancedMesh(centerGeo,
-      new THREE.MeshStandardMaterial({ color: 0xd9b85c, roughness: 0.9 }), flowerData.length);
-    {
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-      flowerData.forEach((f, i) => {
-        e.set(f.tilt, f.ry, f.tilt * 0.7); q.setFromEuler(e); // nod from the base, not spin in place
-        sc.set(f.s, f.s, f.s);
-        v.set(f.x, 0.01, f.z);
-        m4.compose(v, q, sc);
-        stemMesh.setMatrixAt(i, m4);
-        headMesh.setMatrixAt(i, m4);
-        centerMesh.setMatrixAt(i, m4);
-        headMesh.setColorAt(i, f.color);
-      });
+    const flowerPlace = flowerData.map(f => ({ x: f.x, z: f.z, y: 0.01, rx: f.tilt, ry: f.ry, rz: f.tilt * 0.7, sx: f.s, sy: f.s, sz: f.s, color: f.color }));
+    buildChunked(mergeGeometries(stemGeos), new THREE.MeshStandardMaterial({ color: 0x5d7f3a, roughness: 1 }), flowerPlace, 16, false);
+    buildChunked(mergeGeometries(petalGeos), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), flowerPlace, 16, false);
+    buildChunked(centerGeo, new THREE.MeshStandardMaterial({ color: 0xd9b85c, roughness: 0.9 }), flowerPlace, 16, false);
+
+    /* ----- arena dressing variety: ash drifts, bramble, bones, embers, slabs -----
+       Kit thinking: one geometry + one material per prop type, chunk-instanced;
+       variety comes from placement, rotation, scale and tint — not unique meshes.
+       Density follows the spend-time rule: hero detail at pillars/walls/roots,
+       sparse in the transit court. */
+    const scatterNear = (rMin, rMax, pad = 0.25) => {
+      const an = pick(vegAnchors);
+      const a = rnd(0, Math.PI * 2), r = rnd(rMin, rMax);
+      const x = an.x + Math.cos(a) * r, z = an.z + Math.sin(a) * r;
+      return clearOfProps(x, z, pad) && Math.abs(x) < 36.5 && Math.abs(z) < 36.5 ? { x, z } : null;
+    };
+    const scatterAny = (pad = 0.25) => {
+      const x = rnd(-36, 36), z = rnd(-36, 36);
+      return clearOfProps(x, z, pad) ? { x, z } : null;
+    };
+    const fillSpots = (want, anchorPct, rMin, rMax, pad = 0.25) => {
+      const out = [];
+      let guard = 0;
+      while (out.length < want && guard++ < want * 24) {
+        const p = Math.random() < anchorPct ? scatterNear(rMin, rMax, pad) : scatterAny(pad);
+        if (p) out.push(p);
+      }
+      return out;
+    };
+
+    // Pale ash drifts banked against walls, pillars and rubble (Ashenfall's signature)
+    const driftCols = [0xb8ab98, 0xa3967f, 0xc4b7a2, 0x9c8f78];
+    const drifts = fillSpots(mobile ? 80 : 150, 0.7, 0.6, 3.4, 0.05).map(p => {
+      const col = new THREE.Color(pick(driftCols));
+      col.offsetHSL(0, 0, rnd(-0.03, 0.03));
+      return { x: p.x, z: p.z, y: 0, ry: rnd(0, 6.3), sx: rnd(1.1, 3.4), sy: rnd(0.1, 0.22), sz: rnd(1.1, 3.0), color: col };
+    });
+    buildChunked(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshStandardMaterial({ roughness: 1 }), drifts, 24, false);
+
+    // Dead bramble shrubs: merged splayed cones, dark bark/olive tints
+    const shrubGeos = [];
+    for (let j = 0; j < 7; j++) {
+      const len = rnd(0.55, 1.0);
+      const cg = new THREE.ConeGeometry(0.045, len, 4);
+      cg.translate(0, len / 2, 0);
+      cg.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(0, 0, 0),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0.35, 0.85), rnd(0, 6.3), 0)), new THREE.Vector3(1, 1, 1)));
+      shrubGeos.push(cg);
     }
-    if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
-    stemMesh.receiveShadow = true; headMesh.receiveShadow = true; centerMesh.receiveShadow = true;
-    stemMesh.frustumCulled = false; headMesh.frustumCulled = false; centerMesh.frustumCulled = false;
-    scene.add(stemMesh, headMesh, centerMesh);
-    volumetrics.fxObjects.push(stemMesh, headMesh, centerMesh);
+    const shrubCols = [0x4f3d28, 0x5a4630, 0x46543a, 0x3e3325];
+    const shrubs = fillSpots(mobile ? 70 : 130, 0.75, 0.8, 3.2).map(p => {
+      const s = rnd(0.8, 1.6);
+      const col = new THREE.Color(pick(shrubCols));
+      col.offsetHSL(0, 0, rnd(-0.03, 0.03));
+      return { x: p.x, z: p.z, y: 0.02, ry: rnd(0, 6.3), sx: s, sy: s * rnd(0.7, 1.1), sz: s, color: col };
+    });
+    buildChunked(mergeGeometries(shrubGeos), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), shrubs, 22, false);
+
+    // Bone piles of the fallen: rib arcs + skull + femurs, one merged geometry
+    const boneGeos = [];
+    for (let j = 0; j < 3; j++) {
+      const rib = new THREE.TorusGeometry(0.3 - j * 0.02, 0.032, 5, 10, Math.PI);
+      rib.rotateY(j * 0.45 - 0.45);
+      rib.translate(0, 0.02, (j - 1) * 0.16);
+      boneGeos.push(rib);
+    }
+    const skull = new THREE.SphereGeometry(0.17, 8, 6);
+    skull.scale(0.9, 0.82, 1.08); skull.translate(0.34, 0.1, 0.3);
+    boneGeos.push(skull);
+    const femur1 = new THREE.CylinderGeometry(0.032, 0.038, 0.6, 5);
+    femur1.rotateZ(Math.PI / 2.15); femur1.translate(-0.3, 0.05, 0.35);
+    boneGeos.push(femur1);
+    const femur2 = new THREE.CylinderGeometry(0.032, 0.038, 0.55, 5);
+    femur2.rotateZ(1.9); femur2.translate(0.1, 0.05, -0.4);
+    boneGeos.push(femur2);
+    const bones = fillSpots(mobile ? 16 : 28, 0.55, 0.8, 3.0).map(p => {
+      const s = rnd(0.8, 1.7);
+      return { x: p.x, z: p.z, y: 0.02, ry: rnd(0, 6.3), sx: s, sy: s, sz: s };
+    });
+    buildChunked(mergeGeometries(boneGeos), new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 0.9 }), bones, 24, false);
+
+    // Smoldering ember rocks in cracks (emissive pulse driven in updateFlames)
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0x35241c, roughness: 1, flatShading: true, emissive: 0xff5a1e, emissiveIntensity: 1.1 });
+    emberMats.push(emberMat);
+    const embers = [];
+    for (let c = 0; c < 10; c++) {
+      const an = pick(vegAnchors);
+      const n = 3 + ((Math.random() * 4) | 0);
+      for (let i = 0; i < n; i++) {
+        const x = an.x + rnd(-1.4, 1.4), z = an.z + rnd(-1.4, 1.4);
+        if (!clearOfProps(x, z, 0.05) || Math.abs(x) > 36.5 || Math.abs(z) > 36.5) continue;
+        const s = rnd(0.5, 1.5);
+        embers.push({ x, z, y: 0.06 * s, rx: rnd(0, 3), ry: rnd(0, 3), sx: s, sy: s * 0.6, sz: s });
+      }
+    }
+    buildChunked(new THREE.DodecahedronGeometry(0.16, 0), emberMat, embers, 24, false);
+
+    // Leaning broken slabs against the pillars
+    const slabs = [];
+    [[-11, 13], [11, 13], [-11, 1], [11, 1], [-11, -11], [11, -11], [-17, -20], [17, -20]].forEach(([px, pz]) => {
+      for (let i = 0; i < 3; i++) {
+        const a = rnd(0, 6.3), r = rnd(1.25, 1.9);
+        const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
+        if (!clearOfProps(x, z, 0.3)) continue;
+        slabs.push({ x, z, y: 0.32, rx: rnd(-1.15, -0.55), ry: rnd(0, 6.3), rz: rnd(-0.2, 0.2), sx: rnd(0.8, 1.4), sy: 1, sz: rnd(0.8, 1.3) });
+      }
+    });
+    buildChunked(new THREE.BoxGeometry(1.7, 0.22, 1.15),
+      new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xbfae94, roughness: 0.97 }), slabs, 24, true);
+
+    /* Animated dressing: smoke vents, arch chains, tattered banners */
+    [[-14, 20], [16, 22], [-20, -8], [22, -18], [-9, -24], [12, 6]].forEach(([x, z]) => {
+      const mat = new THREE.SpriteMaterial({ map: TEX.smokePuff, color: 0xa08b76, transparent: true, opacity: 0, depthWrite: false });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(x, 0.4, z);
+      sp.scale.set(1.6, 1.6, 1);
+      sp.renderOrder = 3;
+      scene.add(sp);
+      smokeVents.push({ sp, t: Math.random(), speed: rnd(0.12, 0.22) });
+      volumetrics.fxObjects.push(sp);
+    });
+    const chainMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.8, roughness: 0.5 });
+    const chainGeo = new THREE.CylinderGeometry(0.028, 0.028, 2.7, 5);
+    chainGeo.translate(0, -1.35, 0);
+    const hookGeo = new THREE.TorusGeometry(0.16, 0.035, 5, 8, Math.PI * 1.3);
+    hookGeo.translate(0, -2.78, 0);
+    const chainFull = mergeGeometries([chainGeo, hookGeo]);
+    [[-19, 13.4], [-19, 10.6], [19, -4.7], [19, -7.3], [-19, -16.7], [-19, -19.3]].forEach(([x, z]) => {
+      const ch = new THREE.Mesh(chainFull, chainMat);
+      ch.position.set(x, 5.25, z);
+      ch.castShadow = true;
+      scene.add(ch);
+      swingChains.push({ mesh: ch, phase: rnd(0, 6.3) });
+    });
+    const banner = (x, y, z, ry) => {
+      const grp = new THREE.Group();
+      grp.position.set(x, y, z); grp.rotation.y = ry;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 5), chainMat);
+      pole.rotation.z = Math.PI / 2;
+      pole.castShadow = true;
+      grp.add(pole);
+      const geo = new THREE.PlaneGeometry(0.95, 2.3, 4, 8);
+      geo.translate(0, -1.15, 0);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: TEX.cloth, color: 0x8a2432, roughness: 0.92, side: THREE.DoubleSide }));
+      mesh.castShadow = true;
+      grp.add(mesh);
+      scene.add(grp);
+      banners.push({ mesh, base: geo.attributes.position.array.slice(), phase: rnd(0, 6.3) });
+      volumetrics.fxObjects.push(mesh);
+    };
+    banner(-7.5, 9.2, -36.1, 0); banner(7.5, 9.2, -36.1, 0);
+    banner(-19, 5.1, 12, Math.PI / 2); banner(19, 5.1, -6, Math.PI / 2);
   }
 
   /* ---------- props near bonfire: crates, barrels, spent swords ---------- */
@@ -745,8 +930,32 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     }
     fogs.forEach((f, i) => { f.material.opacity = 0.42 + Math.sin(time * 0.8 + i * 2) * 0.1; });
     for (const c of clouds) {
-      c.group.position.x += c.speed * dt;
-      if (c.group.position.x > 260) c.group.position.x = -260;
+      c.obj.position.x += c.speed * dt;
+      if (c.obj.position.x > 260) c.obj.position.x = -260;
+    }
+    skyTimeU.value = time;
+    for (const m of emberMats) m.emissiveIntensity = 1.0 + Math.sin(time * 2.3) * 0.35 + Math.sin(time * 5.7) * 0.12;
+    for (const v of smokeVents) {
+      v.t = (v.t + dt * v.speed) % 1;
+      v.sp.position.y = 0.4 + v.t * 3.4;
+      const s = 1.5 + v.t * 3.6;
+      v.sp.scale.set(s, s, 1);
+      v.sp.material.opacity = Math.sin(v.t * Math.PI) * 0.16;
+    }
+    for (const ch of swingChains) {
+      ch.mesh.rotation.x = Math.sin(time * 0.9 + ch.phase) * 0.07;
+      ch.mesh.rotation.z = Math.cos(time * 0.7 + ch.phase * 1.3) * 0.05;
+    }
+    for (const b of banners) {
+      const pos = b.mesh.geometry.attributes.position;
+      const base = b.base;
+      for (let i = 0; i < pos.count; i++) {
+        const bx = base[i * 3], by = base[i * 3 + 1];
+        const row = Math.min(1, Math.max(0, -by / 2.3));
+        pos.setZ(i, Math.sin(time * 2.2 + b.phase + row * 4.2 + bx * 2.0) * 0.14 * row * row);
+      }
+      pos.needsUpdate = true;
+      b.mesh.geometry.computeVertexNormals();
     }
     grassUniform.value = time;
     volumetrics.update(dt, time);

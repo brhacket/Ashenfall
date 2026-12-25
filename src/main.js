@@ -74,8 +74,8 @@ $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf6bf8f);
-scene.fog = new THREE.FogExp2(0xf3b47e, 0.0052);
+scene.background = new THREE.Color(0xa56a44);
+scene.fog = new THREE.FogExp2(0xb0764e, 0.0058);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
@@ -1195,6 +1195,19 @@ function updatePlayer(dt) {
 
   p.stateT += dt;
   _prevPos.copy(pp);
+  // State watchdog: no action state may outlive its wall-clock budget. If the
+  // scaled clock ever stalls (hitstop/slow-mo edge case), force recovery to
+  // idle instead of freezing mid-animation forever.
+  {
+    const st = p.state;
+    if (p._stateName !== st) { p._stateName = st; p._stateWall0 = performance.now(); }
+    const budget = st === 'attack' && A.attack ? A.attack.dur : st === 'roll' ? 0.55 : st === 'drink' ? 1.05 : st === 'parry' ? 0.38 : st === 'hurt' ? 0.34 : 0;
+    if (budget > 0 && performance.now() - (p._stateWall0 || 0) > (budget + 0.6) * 1000) {
+      p.state = 'idle'; p.stateT = 0;
+      A.attack = null; A.rollT = -1; A.drinkT = -1; A.parryT = -1;
+    }
+  }
+  if (!Number.isFinite(p.stateT)) p.stateT = 0;
 
   // wish direction (camera-relative)
   const inp = getMoveInput();
@@ -1324,10 +1337,15 @@ function updatePlayer(dt) {
   // starts, stops, turns and attack lunges gain/lose momentum over a few
   // frames; rolls intentionally use a much faster response rate.
   const accelRate = p.state === 'roll' ? 24 : 11;
+  if (!Number.isFinite(p._vel.x + p._vel.z + vel.x + vel.z)) { p._vel.set(0, 0, 0); vel.set(0, 0, 0); }
   p._vel.lerp(vel, 1 - Math.exp(-accelRate * dt));
   pp.x += (p._vel.x + p.kb.x) * dt;
   pp.z += (p._vel.z + p.kb.z) * dt;
   p.kb.multiplyScalar(Math.exp(-6 * dt));
+  if (!Number.isFinite(pp.x) || !Number.isFinite(pp.z)) { // poisoned position: respawn at bonfire
+    pp.set(BONFIRE_POS.x, 0, BONFIRE_POS.z + 3);
+    p._vel.set(0, 0, 0); p.kb.set(0, 0, 0);
+  }
 
   // facing
   if (lockedTarget && lockedTarget.alive && p.state !== 'roll') {
@@ -2008,7 +2026,8 @@ camera.position.set(Math.sin(menuAngle) * 17, 6.5, Math.cos(menuAngle) * 17 - 2)
 const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
-  const rawDt = Math.min(clock.getDelta(), 0.05);
+  let rawDt = Math.min(clock.getDelta(), 0.05);
+  if (!Number.isFinite(rawDt) || rawDt <= 0) rawDt = 1 / 60; // never poison the clock
   rawTime += rawDt;
   if (hitstopT > 0) hitstopT -= rawDt;
   if (slowmoT > 0) slowmoT -= rawDt;
@@ -2020,14 +2039,23 @@ function loop() {
   pollGamepad(rawDt);
 
   if (gameState === 'playing') {
-    updatePlayer(dt);
-    for (const ent of enemies) updateEnemy(ent, dt);
-    updateTelegraphs();
-    separationPass();
-    updateLockMarker(dt);
-    updatePrompt();
-    updateCamera(dt);
-    updateHUD();
+    try {
+      updatePlayer(dt);
+      for (const ent of enemies) updateEnemy(ent, dt);
+      updateTelegraphs();
+      separationPass();
+      updateLockMarker(dt);
+      updatePrompt();
+      updateCamera(dt);
+      updateHUD();
+    } catch (err) {
+      // Never freeze mid-animation: surface the error and force a sane state.
+      console.error('frame update failed:', err);
+      const eb = $('errBox');
+      if (eb) { eb.style.display = 'block'; eb.textContent = 'Recovered from a frame error (see console): ' + (err && err.message ? err.message : err); }
+      player.state = 'idle'; player.stateT = 0;
+      player.anim.attack = null; player.anim.rollT = -1; player.anim.drinkT = -1; player.anim.parryT = -1;
+    }
   } else if (gameState === 'menu') {
     animateHumanoid(player, dt, rawTime);
     for (const ent of enemies) animateHumanoid(ent, dt, rawTime);

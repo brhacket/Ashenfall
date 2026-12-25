@@ -416,6 +416,19 @@ export const TEX = {
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
   }, { repeat: false }),
+
+  smokePuff: makeTex(256, 256, (g, w, h) => {
+    // Dense soft puff cluster for smoke banks/vents (alpha build-up toward centre).
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 52; i++) {
+      const a = rnd(0, Math.PI * 2), d = Math.pow(Math.random(), 0.6) * 80;
+      const x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d * 0.62, r = rnd(16, 54);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,' + rnd(0.05, 0.16).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+  }, { repeat: false }),
 };
 
 export function rep(tex, x, y) {
