@@ -69,7 +69,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.04;
 $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
@@ -81,7 +81,7 @@ camera.position.set(14, 7, 18);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.45; // golden hour: env light lifts metals and shadowed stone
+if ('environmentIntensity' in scene) scene.environmentIntensity = 0.32; // golden hour: env light lifts metals and shadowed stone
 const rimLight = new THREE.DirectionalLight(0xffc79a, 0.5);
 rimLight.position.set(-18, 9, -30);
 scene.add(rimLight);

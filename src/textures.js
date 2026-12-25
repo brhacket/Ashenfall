@@ -12,6 +12,7 @@ function makeTex(w, h, draw, { srgb = true, repeat = true } = {}) {
   return t;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
+const pickC = arr => arr[(Math.random() * arr.length) | 0];
 
 function speckle(g, w, h, n, colors, sMax = 2.4, alpha = 0.5) {
   for (let i = 0; i < n; i++) {
@@ -34,54 +35,138 @@ function cracks(g, w, h, n, color = 'rgba(12,12,16,0.55)') {
 }
 
 export const TEX = {
-  floor: makeTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#2e3138'; g.fillRect(0, 0, w, h);
-    const cell = w / 4;
-    for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) {
-      const l = rnd(-7, 9);
-      g.fillStyle = `rgb(${66 + l},${70 + l},${79 + l})`;
-      const off = (ty % 2) * cell * 0.5;
-      g.fillRect(tx * cell + ((tx * cell + off) % w >= w ? -cell : 0), ty * cell, cell, cell);
-      g.fillRect((tx * cell + off) % w, ty * cell, cell, cell);
-      g.strokeStyle = '#191b1f'; g.lineWidth = 4;
-      g.strokeRect(tx * cell + ((tx * cell + off) % w >= w ? -cell : 0) + 2, ty * cell + 2, cell - 4, cell - 4);
-      g.strokeRect((tx * cell + off) % w + 2, ty * cell + 2, cell - 4, cell - 4);
+  floor: makeTex(1024, 1024, (g, w, h) => {
+    // Worn flagstone (research: per-stone colour offset, fine crack network,
+    // moss packed along joints/edges — no uniform bathroom-tile grid).
+    g.fillStyle = '#4b4234'; g.fillRect(0, 0, w, h); // earthy mortar
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = pickC(['#5a5040', '#3e362a', '#665845']);
+      g.globalAlpha = rnd(0.15, 0.5);
+      const s = rnd(2, 7);
+      g.fillRect(Math.random() * w, Math.random() * h, s, s);
     }
-    for (let i = 0; i < 26; i++) { // ash / damp stains
-      const x = Math.random() * w, y = Math.random() * h, r = rnd(20, 90);
+    g.globalAlpha = 1;
+    const cells = 5, cell = w / cells;
+    for (let ty = 0; ty < cells; ty++) for (let tx = 0; tx < cells; tx++) {
+      const cx = tx * cell + cell / 2, cy = ty * cell + cell / 2;
+      const hw = cell / 2 - rnd(6, 13), hh = cell / 2 - rnd(6, 13);
+      const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(p => [p[0] + rnd(-9, 9), p[1] + rnd(-9, 9)]);
+      const cool = Math.random() < 0.14;
+      const fill = cool
+        ? 'hsl(' + rnd(38, 48) + ',' + rnd(7, 13) + '%,' + rnd(50, 58) + '%)'
+        : 'hsl(' + rnd(34, 47) + ',' + rnd(15, 26) + '%,' + rnd(48, 61) + '%)';
+      const trace = (ox, oy) => {
+        g.beginPath();
+        g.moveTo(cx + pts[0][0] + ox, cy + pts[0][1] + oy);
+        for (let i = 1; i < 4; i++) g.lineTo(cx + pts[i][0] + ox, cy + pts[i][1] + oy);
+        g.closePath();
+      };
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { // wrap copies = seamless
+        trace(ox, oy);
+        g.fillStyle = fill; g.fill();
+        g.strokeStyle = 'rgba(255,241,214,0.15)'; g.lineWidth = 3; g.stroke();
+      }
+      g.save(); trace(0, 0); g.clip();
+      for (let i = 0; i < 9; i++) { // per-stone mottling
+        const x = cx + rnd(-hw, hw), y = cy + rnd(-hh, hh), r = rnd(18, 64);
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        const dark = Math.random() > 0.45;
+        gr.addColorStop(0, dark ? 'rgba(58,46,28,0.16)' : 'rgba(232,214,174,0.13)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      }
+      for (let i = 0; i < 46; i++) {
+        g.fillStyle = pickC(['#6e5f46', '#9a8663', '#574c38', '#b39d72']);
+        g.globalAlpha = rnd(0.1, 0.35);
+        const s = rnd(1.5, 4);
+        g.fillRect(cx + rnd(-hw, hw), cy + rnd(-hh, hh), s, s);
+      }
+      g.globalAlpha = 1; g.restore();
+    }
+    for (let i = 0; i < 2600; i++) { // moss + dirt packed into the joints
+      const vert = Math.random() < 0.5;
+      const line = ((Math.random() * cells) | 0) * cell;
+      const along = Math.random() * w, off = rnd(-7, 7);
+      g.fillStyle = pickC(['#5a7038', '#6b8440', '#475e2e', '#77683f', '#3f5529']);
+      g.globalAlpha = rnd(0.25, 0.8);
+      const s = rnd(1.5, 4.5);
+      if (vert) g.fillRect(line + off, along, s, s); else g.fillRect(along, line + off, s, s);
+    }
+    g.globalAlpha = 1;
+    cracks(g, w, h, 42, 'rgba(38,30,18,0.5)');
+    for (let i = 0; i < 20; i++) { // damp / worn stains
+      const x = Math.random() * w, y = Math.random() * h, r = rnd(40, 150);
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      const dark = Math.random() > 0.35;
-      gr.addColorStop(0, dark ? 'rgba(16,16,20,0.28)' : 'rgba(120,116,100,0.13)');
+      const dark = Math.random() > 0.4;
+      gr.addColorStop(0, dark ? 'rgba(52,42,26,0.20)' : 'rgba(214,196,158,0.12)');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
-    speckle(g, w, h, 2600, ['#454a54', '#22242a', '#585d66', '#31353d']);
-    cracks(g, w, h, 30);
+    speckle(g, w, h, 3200, ['#8a7a5c', '#574c38', '#a08b64', '#463c2c'], 2.2, 0.35);
   }),
 
   wall: makeTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#26282e'; g.fillRect(0, 0, w, h);
+    // Warm sandstone ashlar: per-brick tone, edge wear, moss in the joints.
+    g.fillStyle = '#554a3a'; g.fillRect(0, 0, w, h);
     const bh = 64, bw = 128;
     for (let row = 0; row < h / bh; row++) {
       const off = (row % 2) * bw * 0.5;
       for (let col = -1; col < w / bw + 1; col++) {
-        const l = rnd(-9, 10);
-        g.fillStyle = `rgb(${74 + l},${77 + l},${86 + l})`;
-        g.fillRect(col * bw + off + 3, row * bh + 3, bw - 6, bh - 6);
-        g.fillStyle = 'rgba(255,255,255,0.05)';
-        g.fillRect(col * bw + off + 3, row * bh + 3, bw - 6, 5);
-        g.fillStyle = 'rgba(0,0,0,0.22)';
-        g.fillRect(col * bw + off + 3, row * bh + bh - 9, bw - 6, 6);
+        const x = col * bw + off + 3, y = row * bh + 3;
+        g.fillStyle = 'hsl(' + rnd(34, 46) + ',' + rnd(13, 23) + '%,' + rnd(46, 58) + '%)';
+        g.fillRect(x, y, bw - 6, bh - 6);
+        g.fillStyle = 'rgba(255,240,214,0.10)';
+        g.fillRect(x, y, bw - 6, 4); // worn top edge catches light
+        g.fillStyle = 'rgba(40,30,18,0.22)';
+        g.fillRect(x, y + bh - 11, bw - 6, 5);
+        for (let i = 0; i < 22; i++) {
+          g.fillStyle = pickC(['#8a795c', '#66573f', '#a08b64']);
+          g.globalAlpha = rnd(0.08, 0.3);
+          const s = rnd(1.5, 3.5);
+          g.fillRect(x + Math.random() * (bw - 8), y + Math.random() * (bh - 8), s, s);
+        }
+        g.globalAlpha = 1;
       }
     }
+    for (let i = 0; i < 700; i++) { // moss along mortar joints
+      const rowY = ((Math.random() * (h / bh)) | 0) * bh;
+      g.fillStyle = pickC(['#5a7038', '#6b8440', '#475e2e']);
+      g.globalAlpha = rnd(0.2, 0.65);
+      const s = rnd(1.5, 4);
+      g.fillRect(Math.random() * w, rowY + rnd(-3, 6), s, s * 0.6);
+    }
+    g.globalAlpha = 1;
     for (let i = 0; i < 14; i++) { // grime streaks
       const x = Math.random() * w;
       const gr = g.createLinearGradient(x, 0, x, h);
-      gr.addColorStop(0, 'rgba(10,10,12,0.22)'); gr.addColorStop(1, 'rgba(10,10,12,0)');
+      gr.addColorStop(0, 'rgba(48,38,24,0.20)'); gr.addColorStop(1, 'rgba(48,38,24,0)');
       g.fillStyle = gr; g.fillRect(x, 0, rnd(6, 30), h);
     }
-    speckle(g, w, h, 2200, ['#3c3f47', '#1e2025', '#4d5158']);
-    cracks(g, w, h, 18);
+    speckle(g, w, h, 2200, ['#77683f', '#4a3f2e', '#8a795c'], 2, 0.4);
+    cracks(g, w, h, 20, 'rgba(40,32,18,0.45)');
+  }),
+
+  ground: makeTex(512, 512, (g, w, h) => {
+    // Overgrown earth beyond the walls: mottled muted greens + dirt, no paving.
+    g.fillStyle = '#67743e'; g.fillRect(0, 0, w, h);
+    const cols = ['#5d6e35', '#758049', '#6d7a40', '#7d8a4c', '#77644a', '#66573d', '#86955a'];
+    for (let i = 0; i < 340; i++) {
+      const x = Math.random() * w, y = Math.random() * h, r = rnd(14, 70);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const c = pickC(cols);
+      gr.addColorStop(0, c); gr.addColorStop(1, c + '00');
+      g.globalAlpha = rnd(0.18, 0.42);
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    speckle(g, w, h, 2600, ['#54662f', '#8a9a58', '#77644a', '#4c5e2c', '#97a86a'], 2.4, 0.5);
+    for (let i = 0; i < 70; i++) { // pebbles
+      g.fillStyle = pickC(['#8d8574', '#6f675a', '#a39a86']);
+      g.globalAlpha = rnd(0.4, 0.8);
+      const s = rnd(2, 5);
+      g.fillRect(Math.random() * w, Math.random() * h, s, s * 0.7);
+    }
+    g.globalAlpha = 1;
   }),
 
   metal: makeTex(256, 256, (g, w, h) => {

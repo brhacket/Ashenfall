@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TEX, rep } from './textures.js';
 import { buildVolumetrics } from './volumetrics.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[(Math.random() * arr.length) | 0];
@@ -14,6 +15,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   const flames = []; // {group, planes, light, base, phase, swordMat}
   const fogs = [];
   const clouds = []; // {group, speed}
+  const grassUniform = { value: 0 }; // shared wind time for grass + flowers
 
   /* ---------- sky, stars, moon ---------- */
   const sky = new THREE.Mesh(
@@ -21,9 +23,9 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x6f9fd0) },
-        mid: { value: new THREE.Color(0xf7a98f) },
-        hor: { value: new THREE.Color(0xffd9a3) },
+        top: { value: new THREE.Color(0x5f97d6) },
+        mid: { value: new THREE.Color(0xf6a18e) },
+        hor: { value: new THREE.Color(0xffcf9a) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
@@ -52,10 +54,10 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     scene.add(stars);
   }
 
-  const moonDir = new THREE.Vector3(-0.55, 0.42, -0.62).normalize(); // low golden-hour sun, west-northwest
-  const moon = new THREE.Mesh(new THREE.PlaneGeometry(17, 17),
-    new THREE.MeshBasicMaterial({ color: 0xffdf9e, fog: false, toneMapped: false }));
-  moon.material.color.multiplyScalar(2.6);
+  const moonDir = new THREE.Vector3(-0.60, 0.27, -0.68).normalize(); // sun ~16 deg up: long golden-hour shadows
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe3a8, fog: false, toneMapped: false }));
+  moon.material.color.multiplyScalar(2.4);
   moon.position.copy(moonDir).multiplyScalar(290);
   moon.lookAt(0, 0, 0);
   scene.add(moon);
@@ -66,32 +68,32 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonGlow.position.copy(moon.position);
   scene.add(moonGlow);
 
-  /* ---------- blocky voxel clouds (sunset sky dressing) ---------- */
+  /* ---------- blocky voxel clouds: flat Minecraft-style slabs, sunset-lit ---------- */
   {
-    const cloudMats = [0xfff6ec, 0xffd9c2, 0xf7e8e0].map(c =>
-      new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, emissive: c, emissiveIntensity: 0.12 }));
+    const cloudMats = [0xffedda, 0xffe3cf, 0xf7e3d8].map(c =>
+      new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, emissive: c, emissiveIntensity: 0.10 }));
     for (let i = 0; i < (mobile ? 7 : 11); i++) {
       const g = new THREE.Group();
-      const puffs = 4 + (Math.random() * 5 | 0);
+      const puffs = 3 + ((Math.random() * 4) | 0);
       let x = 0;
       for (let j = 0; j < puffs; j++) {
-        const w = rnd(7, 20), h = rnd(1.4, 3.2), d = rnd(5, 11);
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pick(cloudMats));
-        m.position.set(x + w / 2, rnd(-0.5, 0.9), rnd(-2.5, 2.5));
+        const w2 = rnd(16, 40), h2 = rnd(2.2, 4.2), d2 = rnd(7, 15);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), pick(cloudMats));
+        m.position.set(x + w2 / 2, rnd(-0.7, 0.7), rnd(-3, 3));
         g.add(m);
-        x += w * rnd(0.55, 0.85);
+        x += w2 * rnd(0.5, 0.78);
       }
-      const ang = rnd(0, Math.PI * 2), rad = rnd(130, 230);
-      g.position.set(Math.cos(ang) * rad, rnd(48, 92), Math.sin(ang) * rad);
+      const ang = rnd(0, Math.PI * 2), rad = rnd(150, 240);
+      g.position.set(Math.cos(ang) * rad, rnd(55, 92), Math.sin(ang) * rad);
       g.rotation.y = rnd(0, Math.PI);
       scene.add(g);
-      clouds.push({ group: g, speed: rnd(0.7, 1.8) });
+      clouds.push({ group: g, speed: rnd(0.7, 1.6) });
     }
   }
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0xbcd3ee, 0x8a7a4a, 0.95));
-  const moonLight = new THREE.DirectionalLight(0xffb066, 2.9);
+  scene.add(new THREE.HemisphereLight(0xc7d4ea, 0x8a7c4c, 0.85));
+  const moonLight = new THREE.DirectionalLight(0xffab5e, 2.85);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -101,7 +103,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonLight.shadow.intensity = 0.82;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
-  scene.add(new THREE.AmbientLight(0xffd9b8, 0.38));
+  scene.add(new THREE.AmbientLight(0xffd9b8, 0.25));
 
   let volumetrics;
   try {
@@ -112,14 +114,16 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
 
   /* ---------- shared materials ---------- */
-  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), color: 0xd9c9ae, roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
-  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 55, 55), color: 0xa99f8d, roughness: 1 });
-  const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), color: 0xcfc4ae, roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.8 });
-  const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xb7a98f, roughness: 0.97 });
+  // Texture carries the colour (near-white tints) — the old dark blue-grey
+  // tiles multiplied by beige tints were the muddy mauve bathroom look.
+  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 18, 18), color: 0xffffff, roughness: 0.96, metalness: 0.0, bumpMap: rep(TEX.floor, 18, 18), bumpScale: 0.5 });
+  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.ground, 70, 70), color: 0xffffff, roughness: 1 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), color: 0xffffff, roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.6 });
+  const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0xcbbda3, roughness: 0.97 });
   const slateMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.9, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.95 });
   const barkMat = new THREE.MeshStandardMaterial({ map: TEX.bark, color: 0x9a7a58, roughness: 1 });
-  const statueMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 2), color: 0xc0b49d, roughness: 0.9 });
+  const statueMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 2), color: 0xd8cdb8, roughness: 0.9 });
 
   const shadowed = m => { m.castShadow = true; m.receiveShadow = true; return m; };
   const box = (w, h, d, mat, x, y, z, ry = 0) => {
@@ -134,11 +138,6 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   const slab = shadowed(new THREE.Mesh(new THREE.BoxGeometry(79, 0.3, 79), floorMat));
   slab.position.y = -0.14; slab.castShadow = false;
   scene.add(slab);
-  // lighter worn center court medallion path (boss approach)
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(9, 52),
-    new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 1.4, 8), color: 0xe2d3ba, roughness: 0.9 }));
-  path.rotation.x = -Math.PI / 2; path.position.set(0, 0.015, -4); path.receiveShadow = true;
-  scene.add(path);
 
   /* ---------- perimeter ruined walls ---------- */
   function wallRun(cx, cz, len, ry) {
@@ -372,100 +371,182 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     rocks.castShadow = true; rocks.receiveShadow = true;
     scene.add(rocks);
 
-    const tuftGeo = new THREE.ConeGeometry(0.09, 0.55, 5);
-    const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
-    const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, mobile ? 260 : 420);
-    const tuftColors = [0x69a83e, 0x86bd4a, 0xa9c04e, 0x5d9640, 0xd9b95e];
-    for (let i = 0; i < tufts.count; i++) {
-      e.set(rnd(-0.35, 0.35), rnd(0, 6.3), rnd(-0.35, 0.35)); q.setFromEuler(e);
-      const s = rnd(0.6, 1.8); sc.set(s, s, s * rnd(0.9, 1.5));
-      v.set(rnd(-36, 36), 0.2 * s, rnd(-36, 36));
-      m4.compose(v, q, sc);
-      tufts.setMatrixAt(i, m4);
-      tufts.setColorAt(i, new THREE.Color(pick(tuftColors)));
+    /* ----- vegetation (rebuilt from research) -----
+       Stone/earth texture carries the colour read; instanced clump geometry
+       carries the silhouette. Blades are tapered, forward-curved planes with a
+       dark-root -> bright-tip vertex gradient (fake AO at the root), wind phase
+       from world position weighted by height. Palette is Minecraft plains/
+       forest/savanna tints (#91BD59 / #79C05A / #BFB755) — muted, because
+       saturated grass reads as neon. Growth clusters at pillar bases, wall
+       feet, tree roots and rubble — never as decals on the paving. */
+    const vegAnchors = []; // {x, z, r}
+    const addAnchor = (x, z, r) => vegAnchors.push({ x, z, r });
+    [[-11, 13], [11, 13], [-11, 1], [11, 1], [-11, -11], [11, -11], [-17, -20], [17, -20],
+     [-6.5, -25], [6.5, -25], [-19, 12], [19, -6], [-19, -18], [-8, 9], [8, 9], [-8, -9], [8, -9], [-13, -21], [13, -21]]
+      .forEach(([x, z]) => addAnchor(x, z, rnd(1.6, 2.8)));
+    [[-21, 24], [20, 20], [-24, -3], [24, -14], [-15, -27], [15, 28], [26, 4]]
+      .forEach(([x, z]) => addAnchor(x, z, rnd(1.8, 3.2))); // dead-tree roots
+    for (let i = 0; i < 30; i++) { // overgrowth along the wall feet
+      const side = (Math.random() * 4) | 0, t = rnd(-34, 34);
+      if (side === 0) addAnchor(t, rnd(-36.4, -34.6), rnd(2, 3.4));
+      else if (side === 1) addAnchor(t, rnd(34.6, 36.4), rnd(2, 3.4));
+      else if (side === 2) addAnchor(rnd(-36.4, -34.6), t, rnd(2, 3.4));
+      else addAnchor(rnd(34.6, 36.4), t, rnd(2, 3.4));
     }
-    if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
-    tufts.receiveShadow = true;
-    scene.add(tufts);
-
-    /* ---------- flower beds, grass blades & blocky flowers ---------- */
-    const bedSpots = [
-      [-14, 16], [14, 16], [-15, -3], [15, -4], [-14, -16], [14, -16],
-      [-20, 24], [20, 24], [-7, -28], [7, -28], [-24, 8], [24, 8],
-      [-18, -27], [18, -27], [-9, 26], [10, 25],
+    for (let i = 0; i < 16; i++) addAnchor(rnd(-32, 32), rnd(-32, 32), rnd(1.4, 2.6)); // rubble pockets
+    const flowerPatches = [ // ONE muted colour per patch — rainbow mixes read as mess
+      { x: -13.5, z: 15, c: 0xe8d284 }, { x: 13.5, z: 15, c: 0xe8d284 },
+      { x: -14, z: -1, c: 0xd98a9e }, { x: 14, z: -2, c: 0xf0e7d3 },
+      { x: -13.5, z: -14, c: 0x9db4dd }, { x: 13.5, z: -14, c: 0xd98a9e },
+      { x: -22, z: 24, c: 0xc0aede }, { x: 21, z: 22, c: 0xe8a37c },
+      { x: -8, z: -28, c: 0xf0e7d3 }, { x: 8, z: -28, c: 0xe8d284 },
+      { x: -25, z: 6, c: 0xe8d284 }, { x: 25, z: 6, c: 0xd98a9e },
+      { x: -17, z: -26, c: 0x9db4dd }, { x: 17, z: -26, c: 0xf0e7d3 },
     ];
-    const bedGeo = new THREE.CircleGeometry(1, 22);
-    bedGeo.rotateX(-Math.PI / 2);
-    const bedMats = [0x5d7d35, 0x6d8a3a, 0x77653c].map(c =>
-      new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
-    bedSpots.forEach(([x, z], i) => {
-      const bed = new THREE.Mesh(bedGeo, bedMats[i % 3]);
-      bed.position.set(x, 0.018 + i * 0.0004, z);
-      bed.scale.set(rnd(2.1, 3.6), 1, rnd(1.4, 2.4));
-      bed.rotation.y = rnd(0, 3);
-      bed.receiveShadow = true;
-      scene.add(bed);
-    });
+    flowerPatches.forEach(p => addAnchor(p.x, p.z, rnd(1.6, 2.4)));
 
-    // grass blades clustered in/around the beds
-    const bladeGeo = new THREE.ConeGeometry(0.035, 0.6, 4);
-    bladeGeo.translate(0, 0.3, 0);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
-    const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, mobile ? 320 : 560);
-    const bladeColors = [0x69a83e, 0x86bd4a, 0xa9c04e, 0x7fb84f, 0xd9b95e];
-    for (let i = 0; i < blades.count; i++) {
-      const [bx, bz] = pick(bedSpots);
-      const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * rnd(1, 2.6);
-      e.set(rnd(-0.3, 0.3), rnd(0, 6.3), rnd(-0.3, 0.3)); q.setFromEuler(e);
-      const s = rnd(0.7, 1.7);
-      sc.set(s, s * rnd(0.8, 1.6), s);
-      v.set(bx + Math.cos(a) * r, 0.02, bz + Math.sin(a) * r * 0.7);
-      m4.compose(v, q, sc);
-      blades.setMatrixAt(i, m4);
-      blades.setColorAt(i, new THREE.Color(pick(bladeColors)));
+    const clearOfProps = (x, z, pad = 0.25) => {
+      if (Math.hypot(x - BONFIRE_POS.x, z - BONFIRE_POS.z) < 2.2) return false;
+      for (const c of colliders) { const dx = x - c.x, dz = z - c.z, rr = c.r + pad; if (dx * dx + dz * dz < rr * rr) return false; }
+      return true;
+    };
+
+    // One blade: tapered, forward-curved plane; gradient baked into vertex colour.
+    const bladeBase = new THREE.PlaneGeometry(0.1, 0.58, 1, 3);
+    bladeBase.translate(0, 0.29, 0);
+    {
+      const p = bladeBase.attributes.position;
+      const cols = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const yy = p.getY(i) / 0.58;
+        p.setX(i, p.getX(i) * (1 - yy * 0.85)); // taper to a point
+        p.setZ(i, yy * yy * 0.16); // curve forward
+        const v = 0.40 + yy * 0.78; // dark root -> bright tip
+        cols[i * 3] = v; cols[i * 3 + 1] = v; cols[i * 3 + 2] = v;
+      }
+      bladeBase.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      bladeBase.computeVertexNormals();
     }
-    if (blades.instanceColor) blades.instanceColor.needsUpdate = true;
-    blades.receiveShadow = true;
-    scene.add(blades);
+    const clumpGeos = []; // 7 blades merged into one instanced clump
+    for (let j = 0; j < 7; j++) {
+      const g2 = bladeBase.clone();
+      const a = rnd(0, Math.PI * 2), rr = Math.sqrt(Math.random()) * 0.1;
+      const m4b = new THREE.Matrix4().compose(
+        new THREE.Vector3(Math.cos(a) * rr, 0, Math.sin(a) * rr),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.22, 0.22), rnd(0, Math.PI * 2), rnd(-0.22, 0.22))),
+        new THREE.Vector3(1, rnd(0.75, 1.3), 1));
+      g2.applyMatrix4(m4b);
+      clumpGeos.push(g2);
+    }
+    const clumpGeo = mergeGeometries(clumpGeos);
 
-    // blocky flowers: bright heads on thin stems
+    const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    grassMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uGrassTime = grassUniform;
+      sh.vertexShader = 'uniform float uGrassTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float gPhase = instanceMatrix[3][0] * 0.9 + instanceMatrix[3][2] * 0.7;
+          float gH = clamp(position.y / 0.58, 0.0, 1.3);
+          float gWave = sin(uGrassTime * 1.6 + gPhase) + 0.45 * sin(uGrassTime * 2.7 + gPhase * 1.7);
+          transformed.x += gWave * 0.05 * gH * gH; // root planted, tip travels — neighbouring blades sway together in gusts
+          transformed.z += cos(uGrassTime * 1.25 + gPhase * 1.3) * 0.032 * gH * gH;
+        #endif`);
+    };
+    const grassCount = mobile ? 1700 : 3600;
+    const clumps = new THREE.InstancedMesh(clumpGeo, grassMat, grassCount);
+    clumps.frustumCulled = false;
+    const grassPalette = [0x91bd59, 0x91bd59, 0x79c05a, 0x79c05a, 0x86b457, 0xbfb755, 0x5f8f46];
+    {
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      let placed = 0, guard = 0;
+      while (placed < grassCount && guard++ < grassCount * 30) {
+        let x, z;
+        if (Math.random() < 0.78) { // clustered at anchors (roots, bases, wall feet)
+          const an = pick(vegAnchors);
+          const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * an.r;
+          x = an.x + Math.cos(a) * r; z = an.z + Math.sin(a) * r;
+        } else { // sparse crack growth, kept mostly off the centre court
+          x = rnd(-36, 36); z = rnd(-36, 36);
+          if (Math.abs(x) < 3.6 && z > -32 && z < 32 && Math.random() < 0.85) continue;
+        }
+        if (Math.abs(x) > 36.5 || Math.abs(z) > 36.5) continue;
+        if (!clearOfProps(x, z)) continue;
+        e.set(rnd(-0.12, 0.12), rnd(0, Math.PI * 2), rnd(-0.12, 0.12)); q.setFromEuler(e);
+        const s = rnd(0.85, 1.55);
+        sc.set(s, s * rnd(0.75, 1.3), s);
+        v.set(x, 0.01, z);
+        m4.compose(v, q, sc);
+        clumps.setMatrixAt(placed, m4);
+        const col = new THREE.Color(pick(grassPalette));
+        col.offsetHSL(rnd(-0.015, 0.02), rnd(-0.03, 0.03), rnd(-0.045, 0.045));
+        clumps.setColorAt(placed, col);
+        placed++;
+      }
+      clumps.count = placed;
+    }
+    if (clumps.instanceColor) clumps.instanceColor.needsUpdate = true;
+    clumps.receiveShadow = true;
+    scene.add(clumps);
+    volumetrics.fxObjects.push(clumps); // blades stay out of the SSAO prepasses
+
+    /* ----- flowers: small voxel heads at grass height, one colour per patch ----- */
     const flowerData = [];
-    const flowerColors = [0xff5d7a, 0xffb340, 0xffffff, 0x66a6ff, 0xb47aff, 0xff7a3c, 0xff4d6d];
-    for (const [bx, bz] of bedSpots) {
-      const n = mobile ? 8 : 13;
+    for (const p of flowerPatches) {
+      const n = mobile ? 9 : 16;
       for (let i = 0; i < n; i++) {
-        const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * rnd(0.6, 2.1);
-        flowerData.push({
-          x: bx + Math.cos(a) * r, z: bz + Math.sin(a) * r * 0.7,
-          h: rnd(0.42, 0.78), s: rnd(0.8, 1.5),
-          color: pick(flowerColors), ry: rnd(0, 6.3),
-        });
+        const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * rnd(0.6, 1.7);
+        const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r * 0.8;
+        if (!clearOfProps(x, z, 0.15)) continue;
+        const col = new THREE.Color(Math.random() < 0.82 ? p.c : 0xf0e7d3);
+        col.offsetHSL(rnd(-0.015, 0.015), rnd(-0.04, 0.04), rnd(-0.04, 0.04));
+        flowerData.push({ x, z, s: rnd(0.85, 1.35), ry: rnd(0, Math.PI * 2), tilt: rnd(-0.14, 0.14), color: col });
       }
     }
-    const stemGeo = new THREE.CylinderGeometry(0.016, 0.022, 1, 4);
-    stemGeo.translate(0, 0.5, 0);
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x4d7d2e, roughness: 1 });
-    const stems = new THREE.InstancedMesh(stemGeo, stemMat, flowerData.length);
-    const headGeo = new THREE.IcosahedronGeometry(0.13, 0);
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true });
-    const heads = new THREE.InstancedMesh(headGeo, headMat, flowerData.length);
-    flowerData.forEach((f, i) => {
-      e.set(rnd(-0.12, 0.12), f.ry, rnd(-0.12, 0.12)); q.setFromEuler(e);
-      sc.set(f.s, f.h, f.s);
-      v.set(f.x, 0.02, f.z);
-      m4.compose(v, q, sc);
-      stems.setMatrixAt(i, m4);
-      e.set(0, f.ry, 0); q.setFromEuler(e);
-      sc.set(f.s, f.s * 0.8, f.s);
-      v.set(f.x, 0.02 + f.h, f.z);
-      m4.compose(v, q, sc);
-      heads.setMatrixAt(i, m4);
-      heads.setColorAt(i, new THREE.Color(f.color));
-    });
-    if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
-    stems.receiveShadow = true;
-    heads.receiveShadow = true;
-    scene.add(stems, heads);
+    const xg = (geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const m4x = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+      geo.applyMatrix4(m4x); return geo;
+    };
+    const stemGeos = [ // stem + two leaves, all boxes (consistent voxel facet size)
+      xg(new THREE.BoxGeometry(0.035, 0.36, 0.035), 0, 0.18, 0),
+      xg(new THREE.BoxGeometry(0.17, 0.03, 0.08), -0.08, 0.13, 0, 0, 0.4, 0.45),
+      xg(new THREE.BoxGeometry(0.14, 0.03, 0.07), 0.07, 0.22, 0.02, 0.2, -0.7, -0.5),
+    ];
+    const petalGeos = []; // 5 tilted petals around a centre cube (separate mesh)
+    for (let i = 0; i < 5; i++) {
+      const pg = new THREE.BoxGeometry(0.085, 0.025, 0.13);
+      pg.translate(0, 0, 0.085);
+      pg.rotateX(-0.32); // tip lifts: volume from above, not a flat disc
+      pg.rotateY((i / 5) * Math.PI * 2);
+      pg.translate(0, 0.365, 0);
+      petalGeos.push(pg);
+    }
+    const stemMesh = new THREE.InstancedMesh(mergeGeometries(stemGeos),
+      new THREE.MeshStandardMaterial({ color: 0x5d7f3a, roughness: 1 }), flowerData.length);
+    const headMesh = new THREE.InstancedMesh(mergeGeometries(petalGeos),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), flowerData.length);
+    const centerGeo = new THREE.BoxGeometry(0.075, 0.055, 0.075);
+    centerGeo.translate(0, 0.36, 0);
+    const centerMesh = new THREE.InstancedMesh(centerGeo,
+      new THREE.MeshStandardMaterial({ color: 0xd9b85c, roughness: 0.9 }), flowerData.length);
+    {
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      flowerData.forEach((f, i) => {
+        e.set(f.tilt, f.ry, f.tilt * 0.7); q.setFromEuler(e); // nod from the base, not spin in place
+        sc.set(f.s, f.s, f.s);
+        v.set(f.x, 0.01, f.z);
+        m4.compose(v, q, sc);
+        stemMesh.setMatrixAt(i, m4);
+        headMesh.setMatrixAt(i, m4);
+        centerMesh.setMatrixAt(i, m4);
+        headMesh.setColorAt(i, f.color);
+      });
+    }
+    if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
+    stemMesh.receiveShadow = true; headMesh.receiveShadow = true; centerMesh.receiveShadow = true;
+    stemMesh.frustumCulled = false; headMesh.frustumCulled = false; centerMesh.frustumCulled = false;
+    scene.add(stemMesh, headMesh, centerMesh);
+    volumetrics.fxObjects.push(stemMesh, headMesh, centerMesh);
   }
 
   /* ---------- props near bonfire: crates, barrels, spent swords ---------- */
@@ -624,7 +705,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   const ashGeo = new THREE.BufferGeometry();
   ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
   const ash = new THREE.Points(ashGeo, new THREE.PointsMaterial({
-    map: TEX.glow, color: 0x8d99b0, size: 0.09, transparent: true, opacity: 0.55, depthWrite: false,
+    map: TEX.glow, color: 0xd8c4a0, size: 0.08, transparent: true, opacity: 0.42, depthWrite: false,
   }));
   ash.frustumCulled = false;
   scene.add(ash);
@@ -663,6 +744,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       c.group.position.x += c.speed * dt;
       if (c.group.position.x > 260) c.group.position.x = -260;
     }
+    grassUniform.value = time;
     volumetrics.update(dt, time);
   }
 
