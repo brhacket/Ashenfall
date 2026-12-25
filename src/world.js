@@ -415,7 +415,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
   pillar(-11, 13, 6.4); pillar(11, 13, 6.4);
   pillar(-11, 1, 4.6, true); pillar(11, 1, 6.4);
-  pillar(-11, -11, 6.4); pillar(11, -11, 4.2, true);
+  pillar(-11, -11, 8.6); pillar(11, -11, 7.6, true); // REBUILD R4: taller pair frames the great door
   pillar(-17, -20, 5.2, true); pillar(17, -20, 6.8);
 
   /* ---------- ruined side arches ---------- */
@@ -452,6 +452,40 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
   statue(-6.5, -25, 0.35); statue(6.5, -25, -0.35);
   statue(-33, 12.5, -Math.PI / 2); // silent guardian watching the west gate — unexplained, like all good statues
+
+  /* ---------- REBUILD R4: arena scale anchors ----------
+     Midground pillars + a giant threshold make the sealed door tower over
+     the little knight; an oversized key leans nearby (treasure too big to
+     use — a child's scale joke that is also a story). Additive only. */
+  {
+    box(13, 0.22, 2.2, stoneDark, 0, 0.11, -35.2); // giant threshold steps
+    box(10.5, 0.22, 1.6, stoneDark, 0, 0.33, -36.2);
+    const glowTop = new THREE.MeshBasicMaterial({ color: 0xff9a3c, toneMapped: false });
+    glowTop.color.multiplyScalar(1.6);
+    [-4.8, 4.8].forEach(x => { // colossal door urns with ember-lit bowls
+      const urn = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.65, 1.9, 12), stoneDark));
+      urn.position.set(x, 0.95, -35); scene.add(urn);
+      const rim = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.9, 0.28, 12), stoneDark));
+      rim.position.set(x, 2.0, -35); scene.add(rim);
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 16), glowTop);
+      glow.rotation.x = -Math.PI / 2; glow.position.set(x, 2.16, -35); scene.add(glow);
+      colliders.push({ x, z: -35, r: 1.15 });
+    });
+    const keyMat = new THREE.MeshStandardMaterial({ color: 0xc9a86a, metalness: 0.8, roughness: 0.35 });
+    const key = new THREE.Group(); key.position.set(12.6, 0, -10.1); key.rotation.set(0, -0.4, 0.17);
+    const bow = shadowed(new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.15, 10, 24), keyMat));
+    bow.position.y = 3.15; key.add(bow);
+    const shaft = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 2.7, 10), keyMat));
+    shaft.position.y = 1.5; key.add(shaft);
+    const collar = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.3, 10), keyMat));
+    collar.position.y = 2.45; key.add(collar);
+    [[0.42, 0.85], [0.34, 0.42]].forEach(([tx, ty]) => {
+      const tooth = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.14), keyMat));
+      tooth.position.set(tx, ty, 0); key.add(tooth);
+    });
+    scene.add(key);
+    colliders.push({ x: 12.6, z: -10.1, r: 0.75 });
+  }
 
   const storySteel = new THREE.MeshStandardMaterial({ color: 0x9aa6b5, roughness: 0.45, metalness: 0.75 }); // shared by both story blades
 
@@ -730,7 +764,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         #endif`);
     };
     const grassCount = mobile ? 1700 : 3600;
-    const grassPalette = [0x5f9e4a, 0x6fae52, 0x4e8a3e, 0x5f9e4a, 0x79c05a, 0x91bd59, 0xbfb755];
+    const grassPalette = [0x6a7a4a, 0x77824e, 0x5c6e42, 0x77824e, 0x7d8a52, 0x8a9455, 0xa8a468]; // REBUILD R4: ash-olive, lamp-lit
     const grassSpots = [];
     {
       let guard = 0;
@@ -988,6 +1022,41 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       }
     });
     buildChunked(new THREE.DodecahedronGeometry(0.16, 0), emberMat, fEmbers, 24, false);
+
+    /* ----- REBUILD R5: the fields as played wasteland -----
+       Giant crayons lost in the ash; a row of standing books (spines out)
+       dresses the west/north edges — the edge of the play battlefield.
+       Routes, spawns and the shortcut are untouched. */
+    {
+      const crayonCols = [0xa84a3c, 0x4a6a9a, 0xc79a3d];
+      const crayonMats = crayonCols.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+      const crayonBand = new THREE.MeshStandardMaterial({ color: 0x2e2a26, roughness: 0.8 });
+      const crayon = (x, z, ry, mi) => {
+        const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
+        const body = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 4.6, 6), crayonMats[mi]));
+        body.rotation.z = Math.PI / 2; body.position.y = 0.35; g.add(body);
+        const band = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.365, 0.365, 1.3, 6), crayonBand));
+        band.rotation.z = Math.PI / 2; band.position.set(-0.6, 0.35, 0); g.add(band);
+        const tip = shadowed(new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.3, 12), crayonMats[mi]));
+        tip.rotation.z = -Math.PI / 2; tip.position.set(2.9, 0.35, 0); g.add(tip);
+        scene.add(g);
+        const dx = Math.cos(ry), dz = -Math.sin(ry);
+        for (const t of [-1.8, 0, 1.8]) colliders.push({ x: x + dx * t, z: z + dz * t, r: 0.6 });
+      };
+      crayon(-54, -20, 0.5, 0); crayon(-72, 22, -0.9, 1); crayon(-96, 6, 1.8, 2);
+
+      const bookMats = [0x7a4a3a, 0x4a5a6e, 0x6e5a3a, 0x55604a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+      const book = (x, z, ry, mi) => {
+        const h = rnd(3.1, 4.5);
+        const b = shadowed(new THREE.Mesh(new THREE.BoxGeometry(rnd(0.9, 1.4), h, 2.3), bookMats[mi]));
+        b.position.set(x, h / 2, z); b.rotation.y = ry + rnd(-0.05, 0.05); b.rotation.z = rnd(-0.035, 0.035);
+        scene.add(b);
+        colliders.push({ x, z, r: 1.05 });
+      };
+      let bi = 0;
+      for (let z = -37; z <= 23; z += 5.4) book(-109.3, z, Math.PI / 2, (bi++) % 4); // west shelf edge
+      for (let x = -102; x <= -58; x += 8.5) book(x, -39.3, 0, (bi++) % 4);          // north edge, sparse
+    }
   }
 
   /* ---------- props near bonfire: crates, barrels, spent swords ---------- */
