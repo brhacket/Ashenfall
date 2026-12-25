@@ -18,6 +18,10 @@ body.lowhp #vignettePulse{animation:lowhpPulse 1.5s ease-in-out infinite alterna
 @keyframes lowhpPulse{from{opacity:.25}to{opacity:.75}}
 #hurtFlash{position:fixed;inset:0;pointer-events:none;z-index:7;opacity:0;
   background:radial-gradient(ellipse at center,rgba(160,20,10,.12) 30%,rgba(170,16,8,.55) 100%)}
+#hitDir{position:fixed;left:50%;top:50%;width:78vmin;height:78vmin;pointer-events:none;z-index:8;opacity:0;
+  transform:translate(-50%,-50%) rotate(0deg);
+  background:conic-gradient(from -18deg at 50% 50%,transparent 0deg,rgba(255,42,18,0) 13deg,rgba(255,42,18,.5) 18deg,transparent 36deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 54%,#000 74%);mask-image:radial-gradient(circle,transparent 54%,#000 74%)}
 #fadeBlack{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60;transition:opacity .6s ease}
 #fadeBlack.on{opacity:1}
 

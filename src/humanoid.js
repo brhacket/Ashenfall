@@ -601,6 +601,20 @@ export function animateHumanoid(ent, dt, time) {
     capeExtraSway += hit * hitSide * 0.12;
   }
 
+  // ---- impact lurch: whole-body shove along the local facing axis ----
+  // Positive = knocked backward (the usual case when struck from the front).
+  if (A.lurch) {
+    const l = clamp(A.lurch, -0.6, 0.6);
+    bodyZ -= l * 0.22;
+    torsoX -= l * 0.34;
+    headX -= l * 0.2;
+    armRX += l * 0.25;
+    scaleY *= 1 - Math.abs(l) * 0.05;
+    capeExtraSway += l * 0.1;
+    A.lurch *= Math.exp(-6.5 * dt);
+    if (Math.abs(A.lurch) < 0.002) A.lurch = 0;
+  }
+
   // ---- stagger: knees buckle, guard collapses, weight sways unevenly ----
   if (A.stagger) {
     const sway = Math.sin(time * 2.1 + seed);

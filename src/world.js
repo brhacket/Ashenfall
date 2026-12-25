@@ -20,9 +20,9 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x04060f) },
-        mid: { value: new THREE.Color(0x141b2e) },
-        hor: { value: new THREE.Color(0x3d3342) },
+        top: { value: new THREE.Color(0x03050d) },
+        mid: { value: new THREE.Color(0x0d1322) },
+        hor: { value: new THREE.Color(0x241f2c) },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
@@ -65,8 +65,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(moonGlow);
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0x8296bd, 0x1c1712, 0.8));
-  const moonLight = new THREE.DirectionalLight(0xbdd0ff, 2.4);
+  scene.add(new THREE.HemisphereLight(0x5f7398, 0x191009, 0.34));
+  const moonLight = new THREE.DirectionalLight(0xaebfff, 1.5);
   moonLight.position.copy(moonDir).multiplyScalar(70);
   moonLight.castShadow = true;
   moonLight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -76,7 +76,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   moonLight.shadow.intensity = 0.92;
   moonLight.shadow.normalBias = 0.05;
   scene.add(moonLight);
-  scene.add(new THREE.AmbientLight(0x2a3040, 0.5));
+  scene.add(new THREE.AmbientLight(0x1c2233, 0.18));
 
   let volumetrics;
   try {
@@ -87,8 +87,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   }
 
   /* ---------- shared materials ---------- */
-  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
-  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 55, 55), color: 0x777d88, roughness: 1 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 11, 11), color: 0x8f96a0, roughness: 0.94, metalness: 0.02, bumpMap: rep(TEX.floor, 11, 11), bumpScale: 0.6 });
+  const floorOuterMat = new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 55, 55), color: 0x565d68, roughness: 1 });
   const wallMat = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 2, 1), roughness: 0.95, bumpMap: rep(TEX.wall, 2, 1), bumpScale: 0.8 });
   const stoneDark = new THREE.MeshStandardMaterial({ map: rep(TEX.wall, 1, 1), color: 0x9aa0aa, roughness: 0.97 });
   const slateMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.9, flatShading: true });
@@ -111,7 +111,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
   scene.add(slab);
   // lighter worn center court medallion path (boss approach)
   const path = new THREE.Mesh(new THREE.PlaneGeometry(9, 52),
-    new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 1.4, 8), color: 0xb9bec8, roughness: 0.9 }));
+    new THREE.MeshStandardMaterial({ map: rep(TEX.floor, 1.4, 8), color: 0x858b96, roughness: 0.9 }));
   path.rotation.x = -Math.PI / 2; path.position.set(0, 0.015, -4); path.receiveShadow = true;
   scene.add(path);
 
@@ -415,6 +415,14 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
     glow.scale.setScalar(3.2 * scale);
     glow.position.y = 0.8 * scale;
     g.add(glow);
+    // warm pool of firelight on the stone (fake radiosity: cheap, and it is
+    // what makes a ring of flames read at night without a light per brazier)
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(2.6 * scale, 24),
+      new THREE.MeshBasicMaterial({ map: TEX.glow, color: 0xff8c3b, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = -y + 0.035;
+    pool.renderOrder = 1;
+    g.add(pool);
     let light = null;
     if (withLight) {
       light = new THREE.PointLight(0xff8c3b, lightBase, lightDist, 2);
@@ -422,28 +430,36 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       g.add(light);
     }
     scene.add(g);
-    const entry = { group: g, planes, glow, light, base: lightBase, phase: rnd(0, 20), scale };
+    const entry = { group: g, planes, glow, pool, light, base: lightBase, phase: rnd(0, 20), scale };
     flames.push(entry);
     return entry;
   }
 
   /* ---------- braziers ---------- */
-  function brazier(x, z) {
+  function brazier(x, z, withLight = true, s = 0.85) {
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const stand = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1.15, 8),
       new THREE.MeshStandardMaterial({ color: 0x2e3036, metalness: 0.7, roughness: 0.55 })));
     stand.position.y = 0.57; g.add(stand);
     const bowl = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.28, 0.38, 10), stand.material));
     bowl.position.y = 1.3; g.add(bowl);
+    if (!withLight) { stand.castShadow = false; bowl.castShadow = false; }
     const coals = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.55, 0.12), toneMapped: false }));
     coals.rotation.x = -Math.PI / 2; coals.position.y = 1.47; g.add(coals);
     scene.add(g);
-    makeFlame(x, 1.42, z, 0.85, 17, 14);
+    makeFlame(x, 1.42, z, s, 17, 14, withLight);
     colliders.push({ x, z, r: 0.75 });
   }
   brazier(-8, 9); brazier(8, 9); brazier(-8, -9); brazier(8, -9);
   brazier(-13, -21); brazier(13, -21);
+  // perimeter ring of fire (visual flames + light pools; the inner ring above
+  // carries the real point lights, keeping the light count sane on mobile)
+  brazier(-19, 18, false, 1.05); brazier(19, 18, false, 1.05);
+  brazier(-23, 2, false, 1.15); brazier(23, 2, false, 1.15);
+  brazier(-19, -16, false, 1.05); brazier(19, -16, false, 1.05);
+  brazier(-10, -29, false, 1.1); brazier(10, -29, false, 1.1);
+  brazier(-14, 27, false, 0.95); brazier(14, 27, false, 0.95);
 
   /* ---------- the bonfire ---------- */
   let bonfireSwordMat;
@@ -531,6 +547,7 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
         p.scale.x = 1 - flick * 0.35;
       }
       if (f.glow) f.glow.material.opacity = 0.3 + flick * 0.5;
+      if (f.pool) f.pool.material.opacity = 0.15 + flick * 0.22;
       if (f.light) f.light.intensity = f.base * (0.9 + flick * 1.1);
       if (f.swordMat) f.swordMat.emissiveIntensity = 1.35 + Math.sin(time * 2.4) * 0.4 + flick;
     }

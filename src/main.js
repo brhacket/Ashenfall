@@ -40,7 +40,27 @@ const facingVec = (ent, out) => out.set(Math.sin(ent.facing), 0, Math.cos(ent.fa
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpV3 = new THREE.Vector3();
 function chestPos(ent, out) { return ent.rig.chestObj.getWorldPosition(out || tmpV); }
 function freshAnim(extra = {}) {
-  return { speed: 0, attack: null, rollT: -1, parryT: -1, drinkT: -1, hurt: 0, flash: 0, stagger: false, dormant: 0, deathT: null, tele: false, headYaw: 0, ...extra };
+  return { speed: 0, attack: null, rollT: -1, parryT: -1, drinkT: -1, hurt: 0, flash: 0, lurch: 0, stagger: false, dormant: 0, deathT: null, tele: false, headYaw: 0, ...extra };
+}
+
+/* Spatial audio cue for an entity: distance attenuation + stereo pan from
+   its bearing relative to the camera. camYaw is declared further down but
+   only read here at runtime, after module init. */
+function panForDir(dx, dz) {
+  const len = Math.hypot(dx, dz);
+  if (len < 0.001) return 0;
+  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+  return clamp(((dx / len) * rightX + (dz / len) * rightZ) * 0.8, -1, 1);
+}
+function audioCueFor(ent, base = 1) {
+  const ep = entPos(ent), pp = entPos(player);
+  const dx = ep.x - pp.x, dz = ep.z - pp.z;
+  const d = Math.hypot(dx, dz);
+  return { dist: d, vol: SFX.volAt(d, base), pan: panForDir(dx, dz) };
+}
+function panForWorldPos(pos) {
+  const pp = entPos(player);
+  return panForDir(pos.x - pp.x, pos.z - pp.z);
 }
 
 /* ================= renderer / scene ================= */
@@ -49,23 +69,23 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.0;
 $('app').appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0e18);
-scene.fog = new THREE.FogExp2(0x161c2b, 0.0115);
+scene.fog = new THREE.FogExp2(0x111827, 0.0125);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 camera.position.set(14, 7, 18);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.45;
-const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.65);
+if ('environmentIntensity' in scene) scene.environmentIntensity = 0.14; // night: env reflections stay as a whisper, fire/moonlight do the work
+const rimLight = new THREE.DirectionalLight(0x7fa0e8, 0.38);
 rimLight.position.set(-18, 9, -30);
 scene.add(rimLight);
-const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.22);
+const bounceLight = new THREE.DirectionalLight(0xff9a55, 0.16);
 bounceLight.position.set(14, 4, 22);
 scene.add(bounceLight);
 
@@ -386,6 +406,8 @@ let cycle = 1;
 let bossDefeated = false;
 let rawTime = 0;
 let shake = 0, hitstopT = 0, slowmoT = 0, slowmoScale = 1;
+let camPunch = 0; // short camera push-in on impacts (parries, heavy hits taken)
+let hitDirT = 0, hitDirDeg = 0; // directional damage indicator
 let fovKick = 0;
 let hurtFlashT = 0;
 let perfectDodgeCd = 0;
@@ -421,7 +443,7 @@ const ui = {
   bossWrap: $('bossBarWrap'), bossFill: $('bossFill'), prompt: $('prompt'), toast: $('toast'),
   banner: $('banner'), bannerMain: $('bannerMain'), bannerSub: $('bannerSub'),
   death: $('deathScreen'), deathSub: $('deathSub'), fade: $('fadeBlack'),
-  hurtFlash: $('hurtFlash'), hint: $('hint'), objective: $('objective'), interactBtn: $('btnInteract'),
+  hurtFlash: $('hurtFlash'), hitDir: $('hitDir'), hint: $('hint'), objective: $('objective'), interactBtn: $('btnInteract'),
 };
 let bannerTimer = null, toastTimer = null;
 function showBanner(main, sub = '', dur = 3000) {
@@ -500,11 +522,14 @@ function denyFeedback() {
 function triggerPerfectDodge() {
   if (perfectDodgeCd > 0) return;
   perfectDodgeCd = 1.0;
-  slowmo(0.3, 0.5);
+  slowmo(0.25, 0.6);
+  fovKick = Math.max(fovKick, 5);
+  camPunch = Math.max(camPunch, 0.7);
   toast('PERFECT DODGE', 1100);
-  SFX.pickup();
+  SFX.perfectDodge();
   tmpV.copy(entPos(player)); tmpV.y = 0.3;
-  spawnBurst(tmpV, 0xcfe0ff, 12, 2.6, 0.45, 1, 0.06);
+  spawnBurst(tmpV, 0xcfe0ff, 16, 3.0, 0.5, 1, 0.06);
+  spawnBurst(tmpV, 0xffffff, 7, 1.6, 0.35, -1, 0.045);
 }
 function damagePlayer(amount, fromPos, opts = {}) {
   if (gameState !== 'playing' || player.state === 'dead') return;
@@ -516,13 +541,30 @@ function damagePlayer(amount, fromPos, opts = {}) {
   player.anim.flash = 1;
   player.anim.hurt = 1;
   hurtFlashT = 1;
-  shake += 0.38;
+  const heavyHit = amount >= 30 || (opts.kb || 0) >= 6.5;
+  shake += heavyHit ? 0.62 : 0.42;
+  hitstopT = Math.max(hitstopT, heavyHit ? 0.06 : 0.028);
+  fovKick = heavyHit ? -3.5 : -2;
+  camPunch = Math.max(camPunch, heavyHit ? 1 : 0.55);
   tmpV.set(entPos(player).x - fromPos.x, 0, entPos(player).z - fromPos.z);
   if (tmpV.lengthSq() > 0.0001) {
-    tmpV.normalize().multiplyScalar(opts.kb || 5);
+    tmpV.normalize(); // unit knock direction (source -> player)
+    // body lurch: positive when the blow comes from the front
+    const facingDot = tmpV.x * Math.sin(player.facing) + tmpV.z * Math.cos(player.facing);
+    player.anim.lurch = clamp(-facingDot, -1, 1) * (heavyHit ? 0.5 : 0.32);
+    // directional indicator: bearing of the source relative to the camera
+    const toSrcX = -tmpV.x, toSrcZ = -tmpV.z;
+    const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+    const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+    hitDirDeg = Math.atan2(toSrcX * rightX + toSrcZ * rightZ, toSrcX * fwdX + toSrcZ * fwdZ) * 180 / Math.PI;
+    hitDirT = 1;
+    // blood/ember burst thrown away from the blow
+    chestPos(player, tmpV2);
+    spawnBurst(tmpV2, heavyHit ? 0xff5a3c : 0xe8452e, heavyHit ? 20 : 12, heavyHit ? 4.6 : 3.4, 0.5, 5, 0.07, tmpV);
+    tmpV.multiplyScalar(opts.kb || 5);
     player.kb.add(tmpV);
   }
-  SFX.hurt();
+  SFX.hurt(amount, { pan: panForWorldPos(fromPos) });
   player.state = 'hurt';
   player.stateT = 0;
   player.anim.attack = null;
@@ -537,7 +579,8 @@ function triggerStagger(ent, dur) {
   ent.anim.attack = null;
   ent.anim.tele = false;
   ent.anim.stagger = true;
-  SFX.stagger();
+  ent.anim.lurch = 0.5;
+  SFX.stagger({ pan: audioCueFor(ent).pan });
 }
 function setAggro(ent) {
   if (ent.aggro) return;
@@ -553,10 +596,18 @@ function damageEnemy(ent, amt, heavy, hitPos, fromDir, opts = {}) {
   const finalAmt = amt * (staggered ? 1.5 : 1);
   ent.hp -= finalAmt;
   spawnFloat(hitPos, String(Math.round(finalAmt)), (heavy || staggered) ? 'crit' : 'gold');
-  spawnBurst(hitPos, heavy ? 0xffa03c : 0xffd9a0, heavy ? 16 : 9, heavy ? 5 : 3.4, 0.45, 6, 0.07, fromDir || null);
-  SFX.hit(heavy);
+  spawnBurst(hitPos, heavy ? 0xffa03c : 0xffd9a0, heavy ? 20 : 11, heavy ? 5.6 : 3.8, 0.5, 6, 0.07, fromDir || null);
+  spawnBurst(hitPos, 0xfff1cf, heavy ? 8 : 4, heavy ? 3.2 : 2.2, 0.3, 3, 0.045, fromDir || null);
+  if (!opts.quiet) {
+    const cue = audioCueFor(ent, 1);
+    SFX.hit(heavy, { pan: cue.pan, power: (heavy ? 1.05 : 0.62) * (staggered ? 1.25 : 1) });
+  }
   ent.anim.flash = 1;
   ent.anim.hurt = 1;
+  if (fromDir) {
+    const facingDot = fromDir.x * Math.sin(ent.facing) + fromDir.z * Math.cos(ent.facing);
+    ent.anim.lurch = clamp(-facingDot, -1, 1) * (heavy ? 0.42 : 0.2) * (staggered ? 1.35 : 1);
+  }
   setAggro(ent);
 
   if (ent.isBoss && !ent.phase2 && ent.hp <= ent.maxHp * 0.5 && ent.hp > 0) {
@@ -617,17 +668,21 @@ function addSouls(n, pos) {
   saveGame();
 }
 function parrySuccess(ent) {
-  SFX.parry();
-  hitstopT = 0.09;
-  shake += 0.3;
+  const cue = audioCueFor(ent);
+  SFX.parry({ pan: cue.pan });
+  hitstopT = 0.13;
+  shake += 0.5;
+  fovKick = Math.max(fovKick, 4);
+  camPunch = Math.max(camPunch, 1);
   chestPos(player, tmpV);
   tmpV.y += 0.5;
-  spawnBurst(tmpV, 0xffe9a8, 24, 4.5, 0.55, 3, 0.09);
+  spawnBurst(tmpV, 0xffe9a8, 28, 5.2, 0.6, 3, 0.09);
+  spawnBurst(tmpV, 0xffffff, 10, 2.6, 0.35, 1, 0.05);
   spawnFloat(tmpV, 'PARRY!', 'crit');
   triggerStagger(ent, ent.isBoss ? 2.4 : 2.0);
   chestPos(ent, tmpV2);
   facingVec(player, tmpV3);
-  damageEnemy(ent, 42, true, tmpV2, tmpV3);
+  damageEnemy(ent, 42, true, tmpV2, tmpV3, { quiet: true });
 }
 function onBossKilled() {
   bossDefeated = true;
@@ -660,7 +715,7 @@ function startEnemyAttack(ent, forced) {
   ent.pendingDmg = dmg;
   ent.anim.attack = { t: 0, dur, type, flip: Math.random() < 0.5 ? -1 : 1 };
   ent.anim.tele = true;
-  if (d < 22) SFX.windup(d);
+  if (d < 24) { const cue = audioCueFor(ent); SFX.windup(cue.dist, type, cue.pan, ent.isBoss); }
 }
 function doStrike(ent) {
   const ep = entPos(ent), pp = entPos(player);
@@ -669,8 +724,9 @@ function doStrike(ent) {
   facingVec(ent, tmpV);
   const toPlayerCos = d > 0.001 ? ((pp.x - ep.x) / d) * tmpV.x + ((pp.z - ep.z) / d) * tmpV.z : 1;
   if (ent.anim.attack && ent.anim.attack.type === 'slam' && ent.isBoss) {
-    SFX.slam();
+    SFX.slam({ pan: audioCueFor(ent).pan });
     shake += 0.55;
+    camPunch = Math.max(camPunch, 0.7);
     facingVec(ent, tmpV2);
     tmpV3.copy(ep).addScaledVector(tmpV2, 1.1);
     tmpV3.y = 0.2;
@@ -830,7 +886,7 @@ function updateEnemy(ent, dt) {
       if (!ent.struck && atk.t >= sAt) {
         ent.struck = true;
         A.tele = false;
-        SFX.swing(SFX.volAt(d, 1.15), atk.type === 'slam' || atk.type === 'heavy');
+        { const cue = audioCueFor(ent, 1.15); SFX.swing(cue.vol, atk.type === 'slam' || atk.type === 'heavy', atk.type, { pan: cue.pan }); }
         doStrike(ent);
       }
       if (atk.t >= atk.dur) {
@@ -859,8 +915,9 @@ function updateEnemy(ent, dt) {
         A.attack = null;
         A.tele = false;
         resolveCollisions(ep, ent.radius);
-        SFX.slam();
+        SFX.slam({ pan: audioCueFor(ent).pan });
         shake += 0.55;
+        camPunch = Math.max(camPunch, 0.65);
         tmpV.copy(ep); tmpV.y = 0.25;
         spawnBurst(tmpV, 0xb0a58e, 26, 4.5, 0.7, 4, 0.09);
         spawnShockwave(ep, 6.5, 32);
@@ -1001,6 +1058,7 @@ function startLightAttack(step) {
   p.struck = false;
   p.anim.attack = { t: 0, dur: 0.46, type: 'light', flip: step % 2 ? -1 : 1 };
   p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1;
+  SFX.attackCue('light');
 }
 function startHeavyAttack() {
   const p = player;
@@ -1010,6 +1068,7 @@ function startHeavyAttack() {
   p.struck = false;
   p.anim.attack = { t: 0, dur: 0.82, type: 'heavy', flip: 1 };
   p.anim.rollT = -1; p.anim.drinkT = -1; p.anim.parryT = -1;
+  SFX.attackCue('heavy');
 }
 function playerStrikeHit() {
   const p = player;
@@ -1028,12 +1087,13 @@ function playerStrikeHit() {
     const cos = d > 0.001 ? ((ep.x - pp.x) / d) * tmpV.x + ((ep.z - pp.z) / d) * tmpV.z : 1;
     if (cos < 0.15) continue;
     chestPos(ent, tmpV2);
-    damageEnemy(ent, dmg, heavy, tmpV2, tmpV);
+    damageEnemy(ent, dmg, heavy, tmpV2, tmpV, anyHit ? { quiet: true } : {});
     anyHit = true;
   }
   if (anyHit) {
-    hitstopT = Math.max(hitstopT, heavy ? 0.07 : 0.035);
-    shake += heavy ? 0.2 : 0.07;
+    hitstopT = Math.max(hitstopT, heavy ? 0.085 : 0.05);
+    shake += heavy ? 0.34 : 0.13;
+    camPunch = Math.max(camPunch, heavy ? 0.85 : 0.4);
   } else if (p.rig.swordTip) {
     p.rig.swordTip.getWorldPosition(tmpV2);
     spawnBurst(tmpV2, 0xcfd8e6, 4, 1.1, 0.28, 0.5, 0.045);
@@ -1103,7 +1163,7 @@ function updatePlayer(dt) {
       }
       if (!p.struck && atk.t >= sAt) {
         p.struck = true;
-        SFX.swing(1, atk.type === 'heavy');
+        SFX.swing(1, atk.type === 'heavy', atk.type);
         playerStrikeHit();
       }
       const frac = atk.t / atk.dur;
@@ -1221,7 +1281,7 @@ function updatePlayer(dt) {
   if (A.speed > 1.2 && p.state === 'idle') {
     const stepIdx = Math.floor(p.walkPhase / Math.PI);
     if (stepIdx !== p.lastStep) {
-      p.lastStep = stepIdx; SFX.step();
+      p.lastStep = stepIdx; SFX.step(clamp(A.speed / 4.5, 0.45, 1.25));
       if (A.speed > 3) { tmpV.set(pp.x, 0.15, pp.z); spawnBurst(tmpV, 0x8b93a5, 4, 0.9, 0.45, 1.2, 0.09); }
     }
   }
@@ -1453,6 +1513,7 @@ function updateCamera(dt) {
   } else if (playerSprinting && playerMoving) {
     targetDist = 6.9 + distOffset;
   }
+  targetDist -= camPunch * 0.55; // impact push-in
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
   const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
   tmpV.set(
@@ -1471,9 +1532,11 @@ function updateCamera(dt) {
     tmpV2.lerp(tmpV3, 0.38);
   }
   if (shake > 0.002) {
-    tmpV2.x += (Math.random() - 0.5) * shake * 0.35;
-    tmpV2.y += (Math.random() - 0.5) * shake * 0.3;
-    tmpV2.z += (Math.random() - 0.5) * shake * 0.35;
+    // layered sine noise: directional-feeling rumble instead of white jitter
+    const st = rawTime * 52;
+    tmpV2.x += (Math.sin(st * 1.31) + Math.sin(st * 2.73) * 0.55) * shake * 0.16;
+    tmpV2.y += Math.sin(st * 1.73 + 1.3) * shake * 0.13 - camPunch * 0.16;
+    tmpV2.z += Math.cos(st * 1.13 + 0.6) * shake * 0.14;
   }
   camera.lookAt(tmpV2);
 
@@ -1850,6 +1913,7 @@ function loop() {
   const dt = rawDt * ts;
   perfectDodgeCd -= rawDt;
   shake *= Math.exp(-rawDt * 5.5);
+  camPunch *= Math.exp(-rawDt * 6.5);
   pollGamepad(rawDt);
 
   if (gameState === 'playing') {
@@ -1899,6 +1963,11 @@ function loop() {
 
   hurtFlashT = Math.max(0, hurtFlashT - rawDt * 2.1);
   ui.hurtFlash.style.opacity = (hurtFlashT * 0.85).toFixed(3);
+  hitDirT = Math.max(0, hitDirT - rawDt * 1.6);
+  if (ui.hitDir) {
+    ui.hitDir.style.opacity = (hitDirT * 0.95).toFixed(3);
+    if (hitDirT > 0) ui.hitDir.style.transform = `translate(-50%,-50%) rotate(${hitDirDeg.toFixed(1)}deg)`;
+  }
 
   renderer.shadowMap.needsUpdate = true;
   try {
