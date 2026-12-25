@@ -58,7 +58,7 @@ export const GradeShader = {
 export class SwordTrail {
   constructor(scene, color, strength = 1, fxList = null) {
     this.strength = strength;
-    this.max = 16;
+    this.max = 22;
     this.frames = [];
     this.fade = 0;
     this.color = new THREE.Color(color);

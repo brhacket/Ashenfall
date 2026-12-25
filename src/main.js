@@ -332,8 +332,8 @@ for (const e of enemies) makeBlobShadow(e, e.isBoss ? 0.58 : 0.5);
 world.fxObjects.push(lockMarker);
 let playerTrail, bossTrail;
 try {
-  playerTrail = new SwordTrail(scene, 0xbfd4ff, 0.8, world.fxObjects);
-  bossTrail = new SwordTrail(scene, 0xff8c3b, 0.9, world.fxObjects);
+  playerTrail = new SwordTrail(scene, 0xbfd4ff, 1.0, world.fxObjects);
+  bossTrail = new SwordTrail(scene, 0xff8c3b, 1.12, world.fxObjects);
 } catch (e) {
   console.error('Sword trails unavailable:', e);
   playerTrail = bossTrail = { update() {} };
@@ -351,9 +351,9 @@ function updateBlobShadows() {
 }
 function updateTrails(dt) {
   const pa = player.anim.attack;
-  playerTrail.update(player.rig.swordG, player.rig.swordTip, !!pa && (pa.t / pa.dur) > (WINDUP_END[pa.type] ?? 0.4) * 0.8, dt);
+  playerTrail.update(player.rig.swordG, player.rig.swordTip, !!pa && (pa.t / pa.dur) > (WINDUP_END[pa.type] ?? 0.4) * 0.62, dt);
   const ba = boss.anim.attack;
-  bossTrail.update(boss.rig.swordG, boss.rig.swordTip, boss.alive && !!ba && (ba.t / ba.dur) > (WINDUP_END[ba.type] ?? 0.45) * 0.8, dt);
+  bossTrail.update(boss.rig.swordG, boss.rig.swordTip, boss.alive && !!ba && (ba.t / ba.dur) > (WINDUP_END[ba.type] ?? 0.45) * 0.62, dt);
 }
 
 /* bloodstain */
@@ -819,10 +819,12 @@ function updateEnemy(ent, dt) {
         A.speed = 0;
       } else {
         A.speed = 0;
-        if (atk.t < sAt) { // menace step-in
+        if (atk.t < sAt) { // menace step-in: ease in/out instead of constant-speed sliding
           facingVec(ent, tmpV);
-          ep.addScaledVector(tmpV, dt * (ent.isBoss ? 1.3 : 2.0));
-          A.speed = 2;
+          const stepPhase = clamp((atk.t - wEnd) / Math.max(0.001, sAt - wEnd), 0, 1);
+          const surge = 0.35 + Math.sin(stepPhase * Math.PI) * 0.95;
+          ep.addScaledVector(tmpV, dt * (ent.isBoss ? 1.35 : 2.05) * surge);
+          A.speed = 1.4 + surge * 0.8;
         }
       }
       if (!ent.struck && atk.t >= sAt) {
@@ -1075,7 +1077,8 @@ function updatePlayer(dt) {
   const moving = wishMag > 0.15;
   playerMoving = moving;
 
-  const vel = p._vel.set(0, 0, 0);
+  if (!p._targetVel) p._targetVel = new THREE.Vector3();
+  const vel = p._targetVel.set(0, 0, 0); // desired velocity; p._vel is the smoothed actual velocity
   const sprintKey = keys.has('ShiftLeft') || keys.has('ShiftRight') || gpInput.sprint || (touchMode && Math.hypot(joy.x, joy.y) > 0.92);
 
   switch (p.state) {
@@ -1185,9 +1188,13 @@ function updatePlayer(dt) {
   }
   if (p.state !== 'idle') playerSprinting = false;
 
-  // integrate + knockback
-  pp.x += (vel.x + p.kb.x) * dt;
-  pp.z += (vel.z + p.kb.z) * dt;
+  // integrate + knockback. Velocity is accelerated rather than assigned so
+  // starts, stops, turns and attack lunges gain/lose momentum over a few
+  // frames; rolls intentionally use a much faster response rate.
+  const accelRate = p.state === 'roll' ? 24 : 11;
+  p._vel.lerp(vel, 1 - Math.exp(-accelRate * dt));
+  pp.x += (p._vel.x + p.kb.x) * dt;
+  pp.z += (p._vel.z + p.kb.z) * dt;
   p.kb.multiplyScalar(Math.exp(-6 * dt));
 
   // facing
@@ -1196,7 +1203,7 @@ function updatePlayer(dt) {
     const ang = Math.atan2(tp.x - pp.x, tp.z - pp.z);
     p.facing = angleLerp(p.facing, ang, 1 - Math.exp(-13 * dt));
   } else if (p.state !== 'roll' && wishMag > 0.2) {
-    const ang = Math.atan2(vel.x, vel.z);
+    const ang = Math.atan2(p._vel.x, p._vel.z);
     p.facing = angleLerp(p.facing, ang, 1 - Math.exp(-11 * dt));
   }
   p.rig.group.rotation.y = p.facing;
@@ -1290,6 +1297,8 @@ function respawnPlayer() {
   p.state = 'idle';
   p.stateT = 0;
   p.kb.set(0, 0, 0);
+  p._vel.set(0, 0, 0);
+  if (p._targetVel) p._targetVel.set(0, 0, 0);
   p.healRemaining = 0;
   p.anim = freshAnim();
   resetRigVisual(p.rig);
@@ -1873,7 +1882,7 @@ function loop() {
     updateBursts(visDt);
     updateShockwaves(visDt);
   }
-  if (gameState !== 'paused') { updateBlobShadows(); updateTrails(gameState === 'playing' ? dt : rawDt); }
+  if (gameState !== 'paused') { updateBlobShadows(); updateTrails(rawDt); } // ribbon sampled in real time, even through hitstop/slow-mo
   gradePass.uniforms.uTime.value = rawTime;
   updateFloaters(rawDt);
 
