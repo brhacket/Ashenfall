@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#07080e" />
+<title>ASHENFALL — A Souls-like</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cormorant+Garamond:ital@0;1&display=swap" rel="stylesheet" />
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- atmosphere overlays -->
+<div id="vignette"></div>
+<div id="vignettePulse"></div>
+<div id="hurtFlash"></div>
+
+<!-- floating damage numbers -->
+<div id="floaters"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div id="bars">
+    <div class="bar hp" id="hpBarWrap"><div class="barGhost" id="hpGhost"></div><div class="barFill" id="hpFill"></div></div>
+    <div class="bar st" id="stBarWrap"><div class="barFill" id="stFill"></div></div>
+    <div id="flaskRow"><span id="flaskIcon">⚗</span><span id="flaskPips"></span><span id="flaskText">3</span></div>
+    <div id="objective">⚔&nbsp; Slay Malgorath, the Ash-Bound Knight</div>
+  </div>
+
+  <div id="soulsBox"><span id="soulsIcon">◆</span><span id="soulsCount">0</span></div>
+
+  <div id="bossBarWrap">
+    <div id="bossName">MALGORATH — THE ASH-BOUND KNIGHT</div>
+    <div class="bar bossbar"><div class="barFill" id="bossFill"></div></div>
+  </div>
+
+  <div id="prompt"></div>
+  <div id="toast"></div>
+  <div id="hint">WASD move · Mouse look · LMB attack · RMB heavy · SPACE roll · F parry · Q lock-on · R flask · SHIFT sprint</div>
+</div>
+
+<!-- big center banner -->
+<div id="banner"><div id="bannerMain"></div><div id="bannerSub"></div></div>
+<div id="deathScreen"><div id="deathText">YOU DIED</div><div id="deathSub"></div></div>
+
+<!-- ============ TOUCH CONTROLS ============ -->
+<div id="joyZone"><div id="joyBase"><div id="joyStick"></div></div></div>
+<div id="camZone"></div>
+<div id="touchBtns">
+  <button class="tbtn" id="btnRoll" aria-label="Roll"><span class="ticon">◎</span><span class="tlabel">ROLL</span></button>
+  <button class="tbtn" id="btnAtk" aria-label="Attack"><span class="ticon">⚔</span><span class="tlabel">ATTACK</span></button>
+  <button class="tbtn" id="btnHvy" aria-label="Heavy attack"><span class="ticon">🗡</span><span class="tlabel">HEAVY</span></button>
+  <button class="tbtn" id="btnParry" aria-label="Parry"><span class="ticon">✦</span><span class="tlabel">PARRY</span></button>
+  <button class="tbtn" id="btnFlask" aria-label="Flask"><span class="ticon">⚗</span><span class="tlabel">FLASK</span></button>
+  <button class="tbtn" id="btnLock" aria-label="Lock on"><span class="ticon">🎯</span><span class="tlabel">LOCK</span></button>
+  <button class="tbtn pill" id="btnInteract"><span class="tlabel" id="interactLabel">REST AT BONFIRE</span></button>
+  <button class="tbtn" id="btnPauseT" aria-label="Pause"><span class="ticon">❚❚</span></button>
+</div>
+
+<!-- ============ TITLE ============ -->
+<div id="titleScreen" class="screen">
+  <div class="titleInner">
+    <div class="ornament">✦ &nbsp;✦&nbsp; ✦</div>
+    <h1 id="gameTitle">ASHENFALL</h1>
+    <div class="tagline">The Ash-Bound Knight holds the ruined cathedral.<br/>Fell him, or join the ash.</div>
+    <button id="btnStart" class="btnSouls big">BEGIN THE HUNT</button>
+    <div id="titleJourney"></div>
+    <div class="controls pc">
+      <div><kbd>W A S D</kbd> Move</div><div><kbd>Mouse</kbd> Look (click to lock)</div>
+      <div><kbd>LMB</kbd> Attack</div><div><kbd>RMB</kbd> Heavy attack</div>
+      <div><kbd>SPACE</kbd> Roll</div><div><kbd>F</kbd> Parry (just before the hit)</div>
+      <div><kbd>Q</kbd> Lock-on</div><div><kbd>R</kbd> Flask</div>
+      <div><kbd>SHIFT</kbd> Sprint</div><div><kbd>E</kbd> Rest at bonfire</div>
+    </div>
+    <div class="controls touch">
+      <div>🕹 Left thumb — Move joystick</div><div>👉 Right thumb drag — Camera</div>
+      <div>⚔ ATTACK / HEAVY</div><div>◎ ROLL through enemy blows</div>
+      <div>✦ PARRY at the last instant</div><div>⚗ FLASK · 🎯 LOCK-ON</div>
+    </div>
+    <div class="tip">Roll through attacks. A perfectly timed roll slows time itself.</div>
+    <div class="miniRow">
+      <button class="btnMini toggleQualityBtn">Graphics: <span class="qLabel">High</span></button>
+      <button class="btnMini toggleSoundBtn">Sound: <span class="sLabel">On</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pauseScreen" class="screen hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <button id="btnResume" class="btnSouls">RESUME</button>
+    <button id="btnHomeward" class="btnSouls">RETURN TO BONFIRE</button>
+    <button class="btnSouls toggleQualityBtn">Graphics: <span class="qLabel">High</span></button>
+    <button class="btnSouls toggleSoundBtn">Sound: <span class="sLabel">On</span></button>
+    <button id="btnAbandon" class="btnSouls danger">ABANDON JOURNEY</button>
+    <div class="panelHint pc">ESC / P to resume</div>
+  </div>
+</div>
+
+<!-- ============ VICTORY ============ -->
+<div id="victoryScreen" class="screen hidden">
+  <div class="panel">
+    <div class="ornament">✦</div>
+    <h2 class="goldTitle">GREAT ENEMY FELLED</h2>
+    <p class="panelText">Malgorath is ash upon the wind. Ashenfall breathes again —<br/>but the fire always hungers for more.</p>
+    <button id="btnNG" class="btnSouls big">BEGIN JOURNEY II</button>
+    <button id="btnExplore" class="btnSouls">KEEP EXPLORING</button>
+  </div>
+</div>
+
+<div id="fadeBlack"></div>
+</body>
+</html>
