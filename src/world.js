@@ -584,6 +584,8 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
       pg.translate(0, 0.365, 0);
       petalGeos.push(pg);
     }
+    const centerGeo = new THREE.BoxGeometry(0.075, 0.055, 0.075); // flower heart (dropped in chunked rewrite)
+    centerGeo.translate(0, 0.36, 0);
     const flowerPlace = flowerData.map(f => ({ x: f.x, z: f.z, y: 0.01, rx: f.tilt, ry: f.ry, rz: f.tilt * 0.7, sx: f.s, sy: f.s, sz: f.s, color: f.color }));
     buildChunked(mergeGeometries(stemGeos), new THREE.MeshStandardMaterial({ color: 0x5d7f3a, roughness: 1 }), flowerPlace, 16, false);
     buildChunked(mergeGeometries(petalGeos), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), flowerPlace, 16, false);
