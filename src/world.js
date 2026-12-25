@@ -74,9 +74,9 @@ export function buildWorld(scene, { ashCount = 850, mobile = false } = {}) {
           col *= 1.0 - cloudBand * smoothstep(0.45, 0.85, sm) * 0.55; // dark smoke banks
           col += sunCol * pow(sunAmt, 5.0) * (0.25 + 0.75 * cloudBand * sm2) * 0.55; // ember-lit smoke
           float disc = smoothstep(0.99935, 0.99965, sunAmt);
-          float halo = pow(sunAmt, 90.0) * 0.9 + pow(sunAmt, 8.0) * 0.22;
+          float halo = pow(sunAmt, 90.0) * 0.9 + pow(sunAmt, 8.0) * 0.30;
           float smokeBlock = 1.0 - cloudBand * smoothstep(0.35, 0.8, sm) * 0.75;
-          col += (disc * 3.2 + halo) * sunCol * smokeBlock; // muted disc glowing through smoke
+          col += (disc * 3.8 + halo) * sunCol * smokeBlock; // muted disc glowing through smoke
           col = mix(col, fogTint, (1.0 - smoothstep(-0.06, 0.10, h)) * 0.85); // ash horizon band
           gl_FragColor = vec4(col, 1.0);
         }`,

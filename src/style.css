@@ -122,6 +122,7 @@ body.touch #hint{display:none}
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
   filter:drop-shadow(0 4px 14px rgba(0,0,0,.85)) drop-shadow(0 0 26px rgba(255,170,60,.18))}
 .tagline{margin:16px auto 26px;font-style:italic;font-size:clamp(15px,2.4vw,20px);color:#cfc6b2;line-height:1.55;text-shadow:0 2px 6px #000}
+.visualSentence{margin:-10px auto 24px;font-style:italic;font-size:clamp(13.5px,2vw,16px);color:rgba(255,214,150,.88);letter-spacing:.02em;text-shadow:0 2px 10px rgba(0,0,0,.85)}
 .btnSouls{pointer-events:auto;font-family:'Cinzel',Georgia,serif;font-weight:700;letter-spacing:.26em;text-indent:.26em;
   font-size:15px;color:var(--gold-bright);background:rgba(10,9,8,.72);border:1px solid rgba(201,168,106,.75);
   padding:13px 34px;cursor:pointer;transition:all .25s;clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 50%,calc(100% - 7px) 100%,7px 100%,0 50%)}

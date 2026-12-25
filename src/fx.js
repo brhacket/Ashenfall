@@ -44,7 +44,7 @@ export const GradeShader = {
       col.b = texture2D(tDiffuse, uv - d * ca).b;
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
       // gentle saturation lift for the golden-hour palette
-      col = mix(vec3(lum), col, 1.14);
+      col = mix(vec3(lum), col, 1.18);
       lum = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(col, col * vec3(0.96, 1.0, 1.07), (1.0 - smoothstep(0.0, 0.55, lum)) * 0.28);
       col = mix(col, col * vec3(1.1, 1.0, 0.9), smoothstep(0.35, 0.9, lum) * 0.22);

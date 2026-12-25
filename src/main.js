@@ -1115,7 +1115,7 @@ const consume = name => { buf[name] = -9; };
 function press(name) { buf[name] = nowS(); }
 
 let camYaw = 0, camPitch = 0.3, camDist = 6.3, distOffset = 0, snapCam = true;
-let menuAngle = 0.6;
+let menuAngle = 0.95; // title vista: ESE looking WNW (cathedral court first, sunset swing follows)
 let playerSprinting = false, playerMoving = false;
 
 function getMoveInput() {
@@ -1743,10 +1743,10 @@ function updateLockMarker(dt) {
 /* ================= camera ================= */
 function updateCamera(dt) {
   if (gameState === 'menu') {
-    menuAngle += dt * 0.065;
+    menuAngle += dt * 0.1;
     tmpV.set(Math.sin(menuAngle) * 17, 6.2 + Math.sin(rawTime * 0.12) * 1.2, Math.cos(menuAngle) * 17 - 2);
     camera.position.lerp(tmpV, 1 - Math.exp(-dt * 2));
-    camera.lookAt(0, 2.0, -3);
+    camera.lookAt(-2, 2.2, -4); // bias west: gate/bell-tower side enters the frame sooner
     return;
   }
   const pp = entPos(player);
