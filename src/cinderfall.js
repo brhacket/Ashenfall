@@ -1905,17 +1905,17 @@ function makePrinceAngleTexture(angle) {
   const W = 512, H = 640;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  const rng = rngFor(7700 + angle.length * 131 + angle.charCodeAt(0) * 17);
+  const rng = rngFor(3300 + angle.length * 77 + angle.charCodeAt(0) * 13);
 
-  // flat faceted paper-cutout palette (the helmeted knight kid)
-  const SKIN = '#f4dcba', SKIN_S = '#eec39c';
-  const STEEL = '#b9c6cf', STEEL_L = '#d3dde4', STEEL_D = '#93a5b2', STEEL_XD = '#74879a';
-  const BLUE = '#4b7fb8', BLUE_D = '#3d6ca3';
-  const GINGER = '#cf8438', GINGER_L = '#d98e42', GINGER_D = '#a96628';
-  const GOLD = '#e8b93e', GOLD_D = '#c99a2e';
-  const BROWN = '#7c5636', BROWN_D = '#5d3f26', STRAP = '#dcc9a5';
-  const RED_D = '#9c352a', REDF = '#c0453e';
-  const INK = 'rgba(38,30,32,0.55)';
+  // The ORIGINAL sprite Prince (pre-puppet, pre-3D): brown hair, soft blue
+  // tunic, brown belt, red stitched cape, toy sword — painterly felt strokes.
+  const SKIN = '#f2d8b2', SKIN_S = '#e8b184';
+  const HAIR = '#6b4a2f', HAIR_D = '#54381f', HAIR_L = '#97754e';
+  const TUNIC = '#5b84b8', TUNIC_D = '#4a6d9e';
+  const CAPE = '#b04038', CAPE_D = '#93342c';
+  const BELT = '#7c5230', PANTS = '#6e5a44', PANTS_D = '#5f4c39';
+  const BOOT = '#7a5230', BOOT_L = '#8f6538', CREAM = '#eadfc6', GOLD = '#d9a441';
+  const OUT = 'rgba(80,50,30,0.35)';
 
   function rr(x, y, w, h, r) {
     ctx.beginPath();
@@ -1928,376 +1928,284 @@ function makePrinceAngleTexture(angle) {
   }
   const ell = (x, y, rx, ry) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
   const circ = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
-  function fillS(col, outline = true, lw = 4.5) {
+  function fillS(col, outline = OUT, lw = 3) {
     ctx.fillStyle = col; ctx.fill();
-    if (outline) { ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke(); }
+    if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke(); }
   }
-  function poly(pts, col, outline = true, lw = 4.5) {
+  function poly(pts, col, outline = OUT, lw = 3) {
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
     fillS(col, outline, lw);
   }
-  const facet = (pts, col) => poly(pts, col, false);
-  function starPath(cx, cy, rO, rI) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5;
-      const r = i % 2 ? rI : rO;
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-  }
-  function hexPath(cx, cy, rx, ry) {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI / 2 + i * Math.PI / 3;
-      const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-  }
-  function cheekBlush(x, y, r) {
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(240,150,128,0.6)');
-    g.addColorStop(1, 'rgba(240,150,128,0)');
-    ctx.fillStyle = g;
-    circ(x, y, r); ctx.fill();
-  }
   function thickLine(x1, y1, x2, y2, w, col) {
     ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
-  function leaf(x1, y1, c1x, c1y, x2, y2, c2x, c2y, col) {
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo(c1x, c1y, x2, y2);
-    ctx.quadraticCurveTo(c2x, c2y, x1, y1);
-    ctx.closePath();
-    fillS(col, true, 3.5);
+  function lockStroke(x1, y1, cx2, cy2, x3, y3, w, col) {
+    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx2, cy2, x3, y3); ctx.stroke();
   }
-
-  function drawLower() {
-    poly([[200, 470], [248, 470], [252, 552], [204, 552]], '#5f4a38'); // pants slips
-    poly([[264, 470], [312, 470], [308, 552], [260, 552]], '#5f4a38');
-    for (const bx of [200, 262]) { // armoured boots, front view
-      rr(bx, 536, 50, 82, 12); fillS(STEEL);
-      facet([[bx + 26, 542], [bx + 46, 542], [bx + 46, 612], [bx + 26, 612]], STEEL_D);
-      ctx.fillStyle = '#4c4c52'; ctx.fillRect(bx + 2, 606, 46, 12); // sole band
-      ctx.globalAlpha = 0.45; ell(bx + 25, 594, 19, 9); fillS(STEEL_L, false); ctx.globalAlpha = 1;
-    }
-    poly([[196, 452], [316, 452], [332, 508], [180, 508]], BLUE); // tunic skirt
-    facet([[180, 508], [332, 508], [330, 494], [182, 494]], BLUE_D);
-    poly([[188, 398], [324, 398], [342, 478], [170, 478]], STEEL); // tassets
-    facet([[170, 478], [342, 478], [340, 462], [172, 462]], STEEL_D);
-    ctx.strokeStyle = STEEL_XD; ctx.lineWidth = 4; // panel seams
-    for (const lx of [222, 256, 290]) {
-      ctx.beginPath(); ctx.moveTo(lx, 406); ctx.lineTo(lx + (lx - 256) * 0.18, 460); ctx.stroke();
-    }
+  function stitchPath(pts, col = CREAM) {
+    ctx.strokeStyle = col; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
-  function drawTorsoPlate(back) {
-    ctx.beginPath();
-    ctx.moveTo(232, 240);
-    ctx.quadraticCurveTo(256, 256, 280, 240);
-    ctx.quadraticCurveTo(322, 248, 334, 292);
-    ctx.quadraticCurveTo(342, 340, 332, 402);
-    ctx.lineTo(180, 402);
-    ctx.quadraticCurveTo(170, 340, 178, 292);
-    ctx.quadraticCurveTo(190, 248, 232, 240);
-    ctx.closePath();
-    fillS(STEEL, true, 5);
-    if (!back) {
-      facet([[234, 264], [278, 264], [284, 396], [228, 396]], STEEL_L); // centre plate
-      ctx.beginPath(); // gorget trim along the neckline
-      ctx.moveTo(234, 243); ctx.quadraticCurveTo(256, 259, 278, 243);
-      ctx.strokeStyle = STEEL_XD; ctx.lineWidth = 7; ctx.stroke();
-    } else {
-      ctx.globalAlpha = 0.3; ctx.fillStyle = STEEL_D; // side shade facets
-      poly([[182, 402], [208, 402], [202, 290], [184, 302]], STEEL_D, false);
-      poly([[304, 402], [330, 402], [328, 302], [310, 290]], STEEL_D, false);
-      ctx.globalAlpha = 1;
-      thickLine(256, 266, 256, 392, 4, STEEL_XD); // centre seam
-    }
-    poly([[182, 392], [330, 392], [330, 420], [182, 420]], BROWN); // belt
-    if (!back) {
-      rr(232, 396, 48, 26, 5); fillS('#8fa0ad'); // buckle frame
-      rr(241, 401, 30, 16, 3); fillS(BROWN, false);
-    } else {
-      ctx.fillStyle = '#f3e5c2';
-      for (const sx of [210, 233, 256, 279, 302]) { circ(sx, 406, 2.5); ctx.fill(); }
-    }
-    if (!back) { // golden star, two-tone paper facet
-      starPath(256, 320, 40, 18); fillS(GOLD, true, 3.5);
-      ctx.save(); starPath(256, 320, 40, 18); ctx.clip();
-      ctx.globalAlpha = 0.4; ctx.fillStyle = GOLD_D; ctx.fillRect(256, 278, 42, 84); ctx.globalAlpha = 1;
-      ctx.restore();
-    }
+  function cheekBlush(x, y, r) {
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, 'rgba(240,160,142,0.55)');
+    g.addColorStop(1, 'rgba(240,160,142,0)');
+    ctx.fillStyle = g;
+    circ(x, y, r); ctx.fill();
   }
-  function drawPauldrons() {
-    for (const sx of [182, 330]) {
-      ell(sx, 264, 46, 30); fillS(STEEL);
-      ctx.save(); ell(sx, 264, 46, 30); ctx.clip();
-      ctx.fillStyle = STEEL_D; ctx.fillRect(sx - 46, 282, 92, 14);
-      ctx.globalAlpha = 0.7; ctx.fillStyle = STEEL_L; ctx.fillRect(sx - 46, 238, 92, 12); ctx.globalAlpha = 1;
-      ctx.restore();
-      ell(sx, 264, 46, 30); ctx.strokeStyle = INK; ctx.lineWidth = 4.5; ctx.stroke();
-    }
-  }
-  function drawArms() {
-    poly([[172, 286], [140, 452], [176, 462], [202, 304]], BLUE); // viewer-left sleeve
-    facet([[188, 300], [202, 304], [176, 462], [164, 458]], BLUE_D);
-    poly([[150, 376], [182, 384], [178, 452], [144, 446]], STEEL); // steel vambrace
-    thickLine(148, 392, 180, 399, 4, STEEL_XD);
-    thickLine(146, 420, 178, 426, 4, STEEL_XD);
-    ell(156, 470, 25, 27); fillS(BROWN); // brown glove
-    circ(174, 460, 11); fillS(BROWN, false);
-    poly([[340, 286], [372, 452], [336, 462], [310, 304]], BLUE); // viewer-right sleeve
-    facet([[324, 300], [310, 304], [336, 462], [348, 458]], BLUE_D);
-    ell(356, 470, 25, 27); fillS(SKIN); // bare hand
-    circ(338, 460, 11); fillS(SKIN, false);
-  }
-  function drawScabbard() {
+  function drawToySword(hx, hy, ang) {
     ctx.save();
-    ctx.translate(324, 402); ctx.rotate(0.30);
-    poly([[-10, -2], [10, -2], [7, 108], [-7, 108]], BROWN_D); // sheath
-    poly([[-7, 108], [7, 108], [0, 126]], STEEL_D);            // steel chape
-    rr(-26, -8, 52, 11, 4); fillS(STEEL_D);                    // guard
-    rr(-6, -32, 12, 26, 4); fillS(BROWN);                      // grip
-    circ(0, -38, 9); fillS(STEEL_L);                           // pommel
+    ctx.translate(hx, hy); ctx.rotate(ang);
+    thickLine(0, -14, 4, 26, 11, '#8a6238');          // grip
+    circ(0, -20, 8); fillS('#4a3b2e', OUT, 2);        // pommel
+    thickLine(-16, 24, 20, 18, 8, '#8a6238');         // guard
+    thickLine(3, 26, 10, 92, 14, '#d8b088');          // blade, resting forward-down
+    thickLine(10, 92, 13, 106, 8, '#d8b088');         // tip
+    thickLine(0, 32, 7, 88, 3, 'rgba(110,70,30,0.6)'); // fuller
     ctx.restore();
-  }
-  function drawShield() {
-    const shieldPath = (t) => {
-      const x0 = 182 + t, x1 = 330 - t, y0 = 268 + t, bot = 462 - t;
-      ctx.beginPath();
-      ctx.moveTo(x0 + 14, y0);
-      ctx.lineTo(x1 - 14, y0);
-      ctx.quadraticCurveTo(x1, y0, x1, y0 + 46);
-      ctx.quadraticCurveTo(x1 - 6, 390, 256, bot);
-      ctx.quadraticCurveTo(x0 + 6, 390, x0, y0 + 46);
-      ctx.quadraticCurveTo(x0, y0, x0 + 14, y0);
-      ctx.closePath();
-    };
-    shieldPath(0); fillS('#7c5230', true, 5);       // wooden rim
-    shieldPath(11); fillS('#7fa3c8', false);        // blue face
-    ctx.save(); shieldPath(11); ctx.clip();
-    ctx.globalAlpha = 0.18; ctx.fillStyle = '#ffffff'; ctx.fillRect(190, 268, 60, 200); ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#5f7fa3'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(256, 282); ctx.lineTo(256, 430); ctx.stroke();
-    ctx.restore();
-    circ(256, 338, 17); fillS(STEEL_L);             // boss
-    circ(256, 338, 8); fillS(STEEL, false);
-    ctx.fillStyle = '#5d3f26';                      // rim rivets
-    for (const [rx, ry] of [[206, 292], [256, 284], [306, 292], [312, 352], [200, 352], [292, 420], [220, 420]]) { circ(rx, ry, 4.5); ctx.fill(); }
-  }
-  function drawHelmet(rimDip) {
-    leaf(250, 66, 216, 26, 206, 4, 236, 30, GOLD);   // yellow plume (behind)
-    leaf(264, 62, 268, 14, 294, 2, 284, 44, REDF);   // red plume (front)
-    const dome = () => {
-      ctx.beginPath();
-      ctx.moveTo(140, 170);
-      ctx.quadraticCurveTo(148, 58, 256, 42);
-      ctx.quadraticCurveTo(364, 58, 372, 170);
-      ctx.quadraticCurveTo(256, 170 + rimDip, 140, 170);
-      ctx.closePath();
-    };
-    dome(); fillS(STEEL, true, 5);
-    ctx.save(); dome(); ctx.clip();
-    ctx.globalAlpha = 0.85; ctx.fillStyle = STEEL_L; // centre plate
-    ctx.beginPath();
-    ctx.moveTo(222, 46); ctx.quadraticCurveTo(214, 120, 220, 172);
-    ctx.lineTo(292, 172); ctx.quadraticCurveTo(298, 120, 290, 46);
-    ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 0.3; ctx.fillStyle = STEEL_D;  // side facets
-    ctx.fillRect(140, 40, 74, 140); ctx.fillRect(298, 40, 74, 140);
-    ctx.globalAlpha = 1; ctx.restore();
-    dome(); ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke(); // crisp outline
-    ctx.beginPath(); // rim band
-    ctx.moveTo(144, 168); ctx.quadraticCurveTo(256, 168 + rimDip, 368, 168);
-    ctx.strokeStyle = STEEL_XD; ctx.lineWidth = 11; ctx.stroke();
-    ctx.fillStyle = STEEL_D; // rim rivets
-    for (const rx of [176, 216, 256, 296, 336]) { circ(rx, 166 + rimDip * (1 - Math.abs(rx - 256) / 116), 4); ctx.fill(); }
-    circ(256, 46, 8); fillS(STEEL_XD); // top button under the plume
-    poly([[136, 158], [168, 166], [162, 232], [132, 224]], STEEL_D); // cheek guards
-    poly([[376, 158], [344, 166], [350, 232], [380, 224]], STEEL_D);
-  }
-  function sideTufts() {
-    poly([[148, 156], [176, 164], [158, 214]], GINGER);
-    poly([[182, 166], [202, 176], [186, 220]], GINGER_L);
-    poly([[364, 156], [336, 164], [354, 214]], GINGER);
-    poly([[330, 166], [310, 176], [326, 220]], GINGER_L);
-  }
-  function drawEars() {
-    for (const sx of [142, 370]) {
-      circ(sx, 190, 27); fillS(SKIN);
-      ctx.strokeStyle = 'rgba(180,110,70,0.5)'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(sx, 190, 15, 0.6, 5.2); ctx.stroke();
-    }
   }
 
   if (angle === 'front' || angle === 'back') {
     const back = angle === 'back';
-    drawLower();
-    rr(240, 220, 32, 40, 9); fillS(SKIN_S, false); // neck
-    drawTorsoPlate(back);
     if (back) {
-      drawShield();
-      ell(256, 262, 58, 27); fillS(RED_D); // hood lump over the shield top
-    }
-    drawPauldrons();
-    if (back) poly([[332, 448], [354, 448], [350, 514], [330, 514]], BROWN_D); // scabbard tip at the hip
-    else drawScabbard();
-    drawArms();
-    drawEars();
-    ell(256, 172, 114, 106); fillS(SKIN, true, 5); // head
-    if (back) {
-      poly([[216, 176], [296, 176], [290, 254], [222, 254]], GINGER_D); // nape hair under the rim
-      poly([[228, 252], [248, 252], [238, 274]], GINGER);
-      poly([[264, 252], [284, 252], [276, 274]], GINGER);
+      // the full cape from behind: shoulders to calves, stitched hem + centre seam
+      ctx.beginPath();
+      ctx.moveTo(176, 252);
+      ctx.quadraticCurveTo(152, 340, 148, 460);
+      ctx.quadraticCurveTo(146, 530, 176, 548);
+      ctx.lineTo(336, 548);
+      ctx.quadraticCurveTo(366, 530, 364, 460);
+      ctx.quadraticCurveTo(360, 340, 336, 252);
+      ctx.quadraticCurveTo(256, 272, 176, 252);
+      ctx.closePath();
+      fillS(CAPE, OUT, 4);
+      ctx.globalAlpha = 0.25; ctx.fillStyle = CAPE_D; // side fold shades
+      poly([[176, 252], [205, 258], [196, 540], [168, 544]], CAPE_D, null);
+      poly([[307, 258], [336, 252], [344, 544], [316, 540]], CAPE_D, null);
+      ctx.globalAlpha = 1;
+      stitchPath([[256, 290], [256, 386], [256, 474], [256, 528]]); // centre seam
+      stitchPath([[166, 518], [212, 536], [256, 542], [300, 536], [346, 518]]); // hem stitching
     } else {
-      cheekBlush(188, 240, 26); cheekBlush(324, 240, 26);
-      for (const sx of [212, 300]) { // hexagonal bead eyes
-        hexPath(sx, 214, 15, 21); fillS('#1c1618', false);
-        circ(sx + 5, 205, 3.2); ctx.fillStyle = 'rgba(255,250,240,0.85)'; ctx.fill();
+      // cape peeking out at the sides behind the body
+      ctx.beginPath();
+      ctx.moveTo(176, 258);
+      ctx.quadraticCurveTo(150, 380, 142, 520);
+      ctx.quadraticCurveTo(140, 548, 168, 552);
+      ctx.lineTo(344, 552);
+      ctx.quadraticCurveTo(372, 548, 370, 520);
+      ctx.quadraticCurveTo(362, 380, 336, 258);
+      ctx.quadraticCurveTo(256, 282, 176, 258);
+      ctx.closePath();
+      fillS(CAPE, OUT, 4);
+      stitchPath([[154, 526], [210, 540], [302, 540], [358, 526]]);
+    }
+    // leggings + boots (below the cape hem from behind, below the tunic in front)
+    for (const sx of [204, 260]) {
+      poly([[sx + 4, 486], [sx + 44, 486], [sx + 48, 574], [sx + 8, 574]], PANTS);
+      rr(sx, 562, 52, 52, 14); fillS(BOOT);                    // boot
+      ell(sx + 26, 600, 24, 13); fillS(BOOT_L, null);          // toe
+      ctx.fillStyle = '#5d3f26'; ctx.fillRect(sx + 2, 604, 48, 10); // sole
+    }
+    if (!back) {
+      poly([[190, 400], [322, 400], [340, 494], [172, 494]], TUNIC); // tunic skirt
+      stitchPath([[186, 478], [256, 486], [326, 478]]);              // hem stitching
+      stitchPath([[256, 422], [256, 446], [256, 470]]);              // centre seam below belt
+    }
+    rr(238, 222, 36, 44, 10); fillS(SKIN, null); // neck
+    if (!back) {
+      // tunic torso
+      ctx.beginPath();
+      ctx.moveTo(206, 246);
+      ctx.quadraticCurveTo(256, 264, 306, 246);
+      ctx.quadraticCurveTo(338, 262, 340, 320);
+      ctx.quadraticCurveTo(338, 380, 322, 408);
+      ctx.lineTo(190, 408);
+      ctx.quadraticCurveTo(174, 380, 172, 320);
+      ctx.quadraticCurveTo(174, 262, 206, 246);
+      ctx.closePath();
+      fillS(TUNIC, OUT, 4);
+      ctx.globalAlpha = 0.18; ctx.fillStyle = TUNIC_D; // side shade
+      poly([[190, 408], [214, 408], [208, 280], [192, 292]], TUNIC_D, null);
+      poly([[298, 408], [322, 408], [320, 292], [304, 280]], TUNIC_D, null);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = CREAM; ctx.lineWidth = 6; // neckline trim
+      ctx.beginPath(); ctx.moveTo(210, 250); ctx.quadraticCurveTo(256, 268, 302, 250); ctx.stroke();
+      // gold cloak clasp + dotted chain across the chest
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 3.5; ctx.setLineDash([2, 6]); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(214, 264); ctx.quadraticCurveTo(256, 284, 298, 264); ctx.stroke();
+      ctx.setLineDash([]);
+      circ(256, 274, 10); fillS(GOLD, OUT, 2.5);
+    }
+    // brown belt + gold buckle (front); back belt hidden by the cape
+    if (!back) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(186, 366, 140, 34); ctx.clip();
+      ctx.fillStyle = BELT; ctx.fillRect(186, 366, 140, 34);
+      ctx.restore();
+      rr(238, 370, 36, 26, 4); fillS(GOLD, OUT, 2.5);
+      rr(246, 376, 20, 14, 3); fillS(BELT, null);
+      stitchPath([[192, 372], [320, 372]]);
+    }
+    // arms: tunic sleeves, cream cuffs, skin hands
+    for (const sgn of [-1, 1]) {
+      thickLine(256 + 68 * sgn, 278, 256 + 86 * sgn, 424, 48, TUNIC);
+      thickLine(256 + 86 * sgn, 424, 256 + 88 * sgn, 444, 50, CREAM);
+      circ(256 + 88 * sgn, 456, 23); fillS(SKIN);
+      circ(256 + 72 * sgn, 446, 10); fillS(SKIN, null); // thumb
+    }
+    if (!back) drawToySword(346, 452, 0.25);
+    // ears + head
+    for (const sx of [140, 372]) {
+      circ(sx, 196, 27); fillS(SKIN);
+      ctx.strokeStyle = 'rgba(180,110,70,0.5)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(sx, 196, 15, 0.6, 5.2); ctx.stroke();
+    }
+    ell(256, 176, 118, 110); fillS(SKIN, OUT, 4);
+    if (back) {
+      // hair back mass with long locks
+      ell(256, 170, 126, 118); fillS(HAIR, OUT, 4);
+      for (let i = 0; i < 9; i++) {
+        const lx = 162 + i * 24 + (rng() - 0.5) * 8;
+        lockStroke(lx, 96 + rng() * 26, lx + (rng() - 0.5) * 20, 190, lx + (rng() - 0.5) * 14, 272 + rng() * 30, 21, i % 2 ? HAIR_D : HAIR);
       }
-      poly([[196, 184], [220, 178], [222, 188], [198, 194]], GINGER_D); // brows
-      poly([[292, 178], [316, 184], [314, 194], [290, 188]], GINGER_D);
-      poly([[248, 234], [264, 234], [256, 250]], '#e89a7e'); // tiny triangle nose
-      facet([[256, 234], [264, 234], [256, 250]], '#d98a68');
-      ctx.strokeStyle = '#8a4a3a'; ctx.lineWidth = 4.5; ctx.lineCap = 'round'; // smile
-      ctx.beginPath(); ctx.arc(256, 254, 12, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke();
-    }
-    drawHelmet(back ? 8 : 16);
-    if (back) {
-      sideTufts();
+      lockStroke(230, 84, 244, 118, 256, 150, 6, HAIR_L);
+      circ(256, 262, 9); fillS(GOLD, OUT, 2.5); // cloak clasp at the neck
     } else {
-      // ginger fringe spikes poking out under the front rim
-      [[196, 168, 190], [226, 164, 186], [256, 162, 192], [286, 164, 186], [316, 168, 190]].forEach(([cx, by, tipY], i) => {
-        poly([[cx - 13, by], [cx + 13, by], [cx + (i % 2 ? -6 : 6), tipY]], i % 2 ? GINGER_L : GINGER);
+      cheekBlush(192, 238, 28); cheekBlush(320, 238, 28);
+      // hair: base mass, fringe locks, side locks framing the face
+      ctx.beginPath();
+      ctx.moveTo(130, 216);
+      ctx.quadraticCurveTo(132, 66, 256, 52);
+      ctx.quadraticCurveTo(380, 66, 382, 216);
+      ctx.quadraticCurveTo(332, 150, 256, 142);
+      ctx.quadraticCurveTo(180, 150, 130, 216);
+      ctx.closePath();
+      fillS(HAIR, OUT, 4);
+      [[176, 118, 172], [202, 96, 158], [228, 80, 166], [256, 72, 156], [284, 80, 168], [310, 96, 160], [336, 118, 174]].forEach(([fx, fy, ty], fi) => {
+        lockStroke(fx, fy, fx + (rng() - 0.5) * 12, ty - 36, fx + (rng() - 0.5) * 16, ty, 22 - (fi % 3) * 2, fi % 2 ? HAIR_D : HAIR);
       });
-      sideTufts();
+      for (const sgn of [-1, 1]) {
+        lockStroke(256 + 122 * sgn, 148, 256 + 136 * sgn, 220, 256 + 124 * sgn, 286, 27, HAIR_D);
+        lockStroke(256 + 106 * sgn, 126, 256 + 120 * sgn, 194, 256 + 110 * sgn, 256, 21, HAIR);
+      }
+      lockStroke(236, 68, 250, 98, 268, 128, 6, HAIR_L);
+      lockStroke(302, 86, 310, 114, 318, 142, 5, HAIR_L);
+      // face
+      for (const sx of [214, 298]) {
+        ell(sx, 210, 15, 22); fillS('#2a1e16', null);
+        circ(sx + 5, 201, 3.5); ctx.fillStyle = 'rgba(255,250,240,0.8)'; ctx.fill();
+      }
+      ctx.strokeStyle = HAIR_D; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      for (const sx of [214, 298]) {
+        ctx.beginPath(); ctx.moveTo(sx - 18, 182);
+        ctx.quadraticCurveTo(sx, 172, sx + 18, 180); ctx.stroke();
+      }
+      ell(256, 242, 10, 7); fillS(SKIN_S, null); // nose
+      ctx.strokeStyle = '#8a4a3a'; ctx.lineWidth = 4.5; // smile + corner ticks
+      ctx.beginPath(); ctx.arc(256, 256, 14, Math.PI * 0.25, Math.PI * 0.75); ctx.stroke();
+      thickLine(242, 264, 245, 272, 4, '#8a4a3a');
+      thickLine(270, 264, 267, 272, 4, '#8a4a3a');
     }
   } else {
     // ---- side profile (drawn facing right; 'left' is mirrored) ----
     if (angle === 'left') { ctx.translate(W, 0); ctx.scale(-1, 1); }
-    poly([[238, 300], [216, 440], [248, 448], [264, 312]], BLUE_D); // far arm
-    circ(232, 456, 20); fillS('#e8c39c', false);
-    poly([[236, 456], [280, 456], [274, 540], [240, 540]], '#6b543f'); // back leg
-    poly([[286, 456], [328, 456], [330, 540], [292, 540]], '#5f4a38'); // front leg
-    poly([[296, 466], [314, 466], [318, 532], [300, 532]], BROWN_D);   // scabbard tip
-    for (const [bx, toe] of [[232, 300], [282, 352]]) { // boots in profile, toes right
-      ctx.beginPath();
-      ctx.moveTo(bx, 532);
-      ctx.lineTo(bx + 42, 532);
-      ctx.lineTo(bx + 50, 578);
-      ctx.quadraticCurveTo(toe, 598, toe - 4, 610);
-      ctx.lineTo(bx + 2, 612);
-      ctx.lineTo(bx - 2, 566);
-      ctx.closePath();
-      fillS(STEEL);
-      facet([[bx + 22, 536], [bx + 40, 536], [bx + 48, 578], [bx + 24, 578]], STEEL_D);
-      ctx.fillStyle = '#4c4c52'; ctx.fillRect(bx - 1, 604, toe - bx - 2, 9);
+    // cape flowing behind the back
+    ctx.beginPath();
+    ctx.moveTo(234, 256);
+    ctx.quadraticCurveTo(196, 320, 182, 440);
+    ctx.quadraticCurveTo(178, 520, 206, 548);
+    ctx.lineTo(254, 550);
+    ctx.quadraticCurveTo(240, 440, 240, 340);
+    ctx.quadraticCurveTo(240, 290, 234, 256);
+    ctx.closePath();
+    fillS(CAPE, OUT, 4);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = CAPE_D;
+    poly([[234, 256], [212, 270], [200, 440], [206, 544], [228, 546], [224, 400]], CAPE_D, null);
+    ctx.globalAlpha = 1;
+    stitchPath([[214, 520], [198, 430], [196, 340], [212, 282]]); // cape edge stitching
+    // far arm (darker, behind the body)
+    thickLine(240, 298, 226, 428, 46, TUNIC_D);
+    circ(228, 444, 20); fillS(SKIN_S, null);
+    // legs: back leg straight, front leg stepped forward
+    poly([[240, 486], [280, 486], [276, 568], [244, 568]], PANTS_D);
+    poly([[288, 486], [326, 486], [330, 568], [294, 568]], PANTS);
+    // boots in profile, toes pointing right
+    for (const [bx, toe] of [[238, 302], [288, 356]]) {
+      poly([[bx, 560], [bx + 44, 560], [bx + 54, 592], [toe, 604], [bx + 2, 610], [bx - 2, 584]], BOOT);
+      ctx.fillStyle = '#5d3f26'; ctx.fillRect(bx, 602, toe - bx - 2, 9);
+      ell(bx + 24, 592, 18, 9); fillS(BOOT_L, null);
     }
-    poly([[234, 452], [324, 452], [332, 504], [228, 504]], BLUE); // tunic wedge
-    poly([[228, 398], [322, 398], [334, 474], [222, 474]], STEEL); // tassets wedge
-    facet([[222, 474], [334, 474], [332, 460], [224, 460]], STEEL_D);
-    poly([[196, 268], [208, 268], [204, 446], [192, 438]], BROWN_D);        // shield rim edge
-    poly([[206, 274], [230, 274], [226, 450], [202, 442]], '#7fa3c8');      // shield face sliver
-    rr(250, 220, 34, 48, 9); fillS(SKIN_S, false); // neck
-    ctx.beginPath(); // torso profile
-    ctx.moveTo(252, 258);
-    ctx.quadraticCurveTo(312, 266, 328, 330);
-    ctx.quadraticCurveTo(336, 372, 330, 404);
-    ctx.lineTo(230, 404);
-    ctx.quadraticCurveTo(214, 340, 224, 292);
-    ctx.quadraticCurveTo(232, 264, 252, 258);
+    // tunic profile + skirt + belt
+    ctx.beginPath();
+    ctx.moveTo(300, 258);
+    ctx.quadraticCurveTo(330, 330, 326, 410);
+    ctx.lineTo(334, 494);
+    ctx.lineTo(224, 494);
+    ctx.quadraticCurveTo(214, 380, 226, 300);
+    ctx.quadraticCurveTo(240, 262, 268, 254);
+    ctx.quadraticCurveTo(288, 252, 300, 258);
     ctx.closePath();
-    fillS(STEEL, true, 5);
-    facet([[252, 262], [312, 272], [326, 340], [300, 398], [258, 398], [246, 330]], STEEL_L); // chest plate facet
-    poly([[228, 392], [330, 392], [330, 420], [228, 420]], BROWN); // belt
-    rr(310, 396, 20, 22, 3); fillS(STEEL_D, false); // buckle at the front
-    poly([[326, 296], [344, 318], [326, 338]], GOLD); // star sliver at the chest edge
-    ell(226, 266, 38, 28); fillS(RED_D); // hood lump
-    ell(270, 268, 42, 28); fillS(STEEL); // pauldron cap
-    ctx.save(); ell(270, 268, 42, 28); ctx.clip();
-    ctx.fillStyle = STEEL_D; ctx.fillRect(228, 282, 84, 12); ctx.restore();
-    ell(270, 268, 42, 28); ctx.strokeStyle = INK; ctx.lineWidth = 4.5; ctx.stroke();
-    thickLine(262, 272, 318, 352, 24, STRAP); // shoulder strap across the chest
-    rr(306, 338, 20, 26, 4); fillS('#8a6f4d', false); // strap buckle
-    poly([[264, 296], [290, 290], [308, 432], [282, 450], [256, 442]], BLUE); // near sleeve
-    poly([[272, 378], [304, 384], [300, 448], [268, 442]], STEEL); // vambrace
-    thickLine(274, 396, 302, 401, 4, STEEL_XD);
-    thickLine(272, 420, 300, 424, 4, STEEL_XD);
-    ell(290, 462, 23, 25); fillS(BROWN); // brown glove (near hand)
-    circ(308, 452, 10); fillS(BROWN, false);
-    ell(256, 170, 102, 108); fillS(SKIN, true, 5); // head profile
-    circ(262, 202, 25); fillS(SKIN); // ear
+    fillS(TUNIC, OUT, 4);
+    stitchPath([[238, 480], [280, 486], [322, 480]]); // skirt hem stitching
+    poly([[226, 392], [328, 392], [330, 420], [228, 420]], BELT); // belt band
+    rr(310, 396, 20, 22, 3); fillS(GOLD, OUT, 2.5); // buckle at the front
+    circ(322, 264, 8); fillS(GOLD, OUT, 2.5); // cloak clasp sliver at the neck
+    // near arm + toy sword resting forward-down
+    thickLine(268, 292, 292, 428, 48, TUNIC);
+    thickLine(292, 428, 294, 446, 50, CREAM);
+    circ(296, 456, 22); fillS(SKIN);
+    circ(312, 446, 10); fillS(SKIN, null);
+    drawToySword(298, 454, 0.35);
+    // neck + head profile
+    rr(250, 220, 34, 48, 9); fillS(SKIN, null);
+    ell(254, 172, 104, 110); fillS(SKIN, OUT, 4);
+    circ(246, 200, 25); fillS(SKIN); // ear
     ctx.strokeStyle = 'rgba(180,110,70,0.5)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(262, 202, 14, 0.6, 5.2); ctx.stroke();
-    ctx.beginPath(); // ginger hair mass (back + top), inner hairline sweeps down
-    ctx.moveTo(350, 142);
+    ctx.beginPath(); ctx.arc(246, 200, 14, 0.6, 5.2); ctx.stroke();
+    // hair mass sweeping back-down, inner hairline above the face
+    ctx.beginPath();
+    ctx.moveTo(350, 140);
     ctx.quadraticCurveTo(322, 58, 254, 46);
-    ctx.quadraticCurveTo(168, 52, 154, 160);
-    ctx.quadraticCurveTo(150, 240, 176, 298);
-    ctx.quadraticCurveTo(214, 236, 258, 186);
-    ctx.quadraticCurveTo(306, 150, 350, 142);
+    ctx.quadraticCurveTo(168, 52, 154, 164);
+    ctx.quadraticCurveTo(150, 244, 178, 300);
+    ctx.quadraticCurveTo(216, 238, 260, 186);
+    ctx.quadraticCurveTo(308, 148, 350, 140);
     ctx.closePath();
-    fillS(GINGER_D, true, 4.5);
-    hexPath(316, 206, 13, 19); fillS('#1c1618', false); // eye
-    circ(320, 198, 3); ctx.fillStyle = 'rgba(255,250,240,0.85)'; ctx.fill();
-    poly([[298, 180], [326, 174], [328, 184], [300, 190]], GINGER_D); // brow
-    poly([[330, 224], [358, 240], [322, 254]], SKIN); // nose wedge at the profile edge
-    cheekBlush(300, 236, 24);
-    ctx.strokeStyle = '#8a4a3a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(334, 254, 9, Math.PI * 0.15, Math.PI * 0.8); ctx.stroke();
-    leaf(254, 58, 212, 24, 182, 8, 216, 40, GOLD);   // plume sweeping back
-    leaf(268, 54, 262, 12, 284, 2, 284, 42, REDF);   // red plume, front leaf
-    ctx.beginPath(); // helmet dome in profile
-    ctx.moveTo(350, 144);
-    ctx.quadraticCurveTo(322, 56, 256, 42);
-    ctx.quadraticCurveTo(176, 50, 160, 158);
-    ctx.quadraticCurveTo(256, 172, 350, 144);
-    ctx.closePath();
-    fillS(STEEL, true, 5);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(350, 144);
-    ctx.quadraticCurveTo(322, 56, 256, 42);
-    ctx.quadraticCurveTo(176, 50, 160, 158);
-    ctx.quadraticCurveTo(256, 172, 350, 144);
-    ctx.closePath(); ctx.clip();
-    ctx.globalAlpha = 0.85; ctx.fillStyle = STEEL_L; ctx.fillRect(228, 40, 56, 140);
-    ctx.globalAlpha = 0.3; ctx.fillStyle = STEEL_D;
-    ctx.fillRect(150, 40, 62, 140); ctx.fillRect(300, 40, 56, 140);
-    ctx.globalAlpha = 1; ctx.restore();
-    ctx.beginPath();
-    ctx.moveTo(350, 144);
-    ctx.quadraticCurveTo(322, 56, 256, 42);
-    ctx.quadraticCurveTo(176, 50, 160, 158);
-    ctx.quadraticCurveTo(256, 172, 350, 144);
-    ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
-    ctx.beginPath(); // rim band
-    ctx.moveTo(348, 146); ctx.quadraticCurveTo(256, 170, 164, 158);
-    ctx.strokeStyle = STEEL_XD; ctx.lineWidth = 11; ctx.stroke();
-    ctx.fillStyle = STEEL_D;
-    for (const [rx, ry] of [[202, 158], [242, 162], [282, 160], [320, 152]]) { circ(rx, ry, 4); ctx.fill(); }
-    poly([[302, 140], [332, 148], [328, 234], [298, 228]], STEEL_D); // cheek guard
-    poly([[318, 142], [342, 150], [332, 192]], GINGER); // fringe spikes under the front rim
-    poly([[340, 150], [360, 160], [348, 196]], GINGER_L);
-    poly([[236, 150], [256, 158], [244, 206]], GINGER); // lock before the ear
-    poly([[176, 190], [196, 200], [186, 248]], GINGER_D); // nape strands
-    poly([[196, 214], [214, 224], [204, 264]], GINGER);
+    fillS(HAIR, OUT, 4);
+    // face below the hairline
+    ell(316, 208, 12, 19); fillS('#2a1e16', null);
+    circ(320, 200, 3); ctx.fillStyle = 'rgba(255,250,240,0.8)'; ctx.fill();
+    ctx.strokeStyle = HAIR_D; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(298, 182);
+    ctx.quadraticCurveTo(314, 174, 328, 182); ctx.stroke();
+    poly([[330, 224], [356, 240], [322, 254]], SKIN_S); // nose bump at the profile edge
+    cheekBlush(300, 238, 24);
+    ctx.strokeStyle = '#8a4a3a'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(332, 254, 9, Math.PI * 0.15, Math.PI * 0.8); ctx.stroke();
+    // fringe + side locks over the hair mass
+    lockStroke(338, 128, 352, 158, 348, 188, 20, HAIR_D);
+    lockStroke(314, 106, 330, 140, 326, 168, 18, HAIR);
+    lockStroke(290, 92, 304, 126, 302, 154, 16, HAIR_D);
+    lockStroke(228, 152, 240, 190, 232, 228, 22, HAIR_D);
+    lockStroke(182, 206, 174, 256, 186, 296, 22, HAIR);
     if (angle === 'left') ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  // paper grain: faint fibre strokes kept inside the silhouette
+  // felt fibre pass: hundreds of short strokes kept inside the silhouette
   ctx.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 700; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = rng() * W, y = rng() * H;
     const a = rng() * Math.PI * 2, len = 4 + rng() * 11;
-    ctx.strokeStyle = rng() > 0.5 ? 'rgba(255,246,230,0.05)' : 'rgba(40,26,16,0.05)';
+    ctx.strokeStyle = rng() > 0.5 ? 'rgba(255,244,220,0.07)' : 'rgba(40,22,14,0.07)';
     ctx.lineWidth = 1 + rng() * 1.6;
     ctx.beginPath();
     ctx.moveTo(x, y);
