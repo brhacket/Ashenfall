@@ -86,6 +86,7 @@ export function createSceneTransition(opts = {}) {
         : box.getBoundingSphere(new THREE.Sphere());
     }
     items.push(item);
+    _passCacheDirty = true; // owned-object list changed; rebuild on next pixel slice
     obj.userData.transitionItem = item;
     obj.traverse((o) => { o.userData._transitionItemOwner = item; });
     return item;
@@ -190,7 +191,7 @@ export function createSceneTransition(opts = {}) {
   // set of item indices that rasterized >= 1 pixel. Restores all state.
   function renderIdFrame(camera, renderer, scene, passes, visFn) {
     const h = opts.pixelHeight || 72;
-    const w = Math.max(80, Math.min(192, Math.round(h * camera.aspect)));
+    const w = Math.max(80, Math.min(320, Math.round(h * camera.aspect)));
     if (!_rt) _rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
     else if (_rt.width !== w || _rt.height !== h) _rt.setSize(w, h);
 
@@ -250,8 +251,8 @@ export function createSceneTransition(opts = {}) {
     const yawNow = Math.atan2(_fwd.z, _fwd.x);
     let dyaw = Math.abs(yawNow - st.lastYaw);
     while (dyaw > Math.PI) dyaw = Math.abs(dyaw - Math.PI * 2);
-    const moved = !st.hasCamStamp || camera.position.distanceTo(st.lastCamPos) > 0.7 || dyaw > 0.04;
-    if (!moved && _frame - st.lastSliceFrame < 45) return;
+    const moved = !st.hasCamStamp || camera.position.distanceTo(st.lastCamPos) > 0.45 || dyaw > 0.025;
+    if (!moved && _frame - st.lastSliceFrame < 20) return; // settled world finishes in ~0.3s, not seconds
     st.lastSliceFrame = _frame;
     st.lastCamPos.copy(camera.position);
     st.lastYaw = yawNow;
@@ -381,7 +382,8 @@ export function createSceneTransition(opts = {}) {
     onTrigger: null,
     get triggered() { return triggered; },
     get progress() { return progress; },
-    get flippedCount() { return flippedCount; }
+    get flippedCount() { return flippedCount; },
+    get flipFraction() { return items.length ? flippedCount / items.length : 0; }
   };
   return api;
 }

@@ -94,7 +94,9 @@ function lerpState(current, target, dt) {
 const zoneStateIdx = { town: 0, forest: 0 }; // each composed scene uses its single storm state [0]
 let activeScene = 'town';
 let swapTriggered = false;
-let gust = 0; // storm whiteout gust that masks the swap instant (decays in animate)
+let gust = 0; // storm whiteout gust that masks the swap (smooth attack/release envelope in animate)
+let gustClock = 10; // seconds since the interaction; >= 4 means the gust is asleep
+let npcFadeClock = -1; // >= 0 while the NPC dissolves after she hands over the mask
 
 // ============================================================================
 //  THE MASK — PER-OBJECT LATCHING (whole objects, never sliced, never in view):
@@ -108,7 +110,9 @@ let gust = 0; // storm whiteout gust that masks the swap instant (decays in anim
 // Reusable scene-transition controller (see src/transition.js) — created once
 // the two scene groups exist; registerFlip() below is the local shorthand.
 let sceneTransition = null;
-let atmosphereMix = 0; // 0 = sunny Scene A ... 1 = midnight Scene B (driven by turn amount)
+let atmosphereMix = 0; // 0 = sunny Scene A ... 1 = midnight Scene B (smoothed; see updateFlipRegistry)
+let atmosphereTarget = 0;
+let atmosphereBaseline = null; // local flipped fraction captured on the first post-trigger frame
 
 // Ground tile lookup (for footprint gating): has this spot flipped to forest?
 const GROUND_COLS = 36, GROUND_ROWS = 26;
@@ -930,7 +934,7 @@ sceneForestGroup.visible = false; // THE MASK — hidden under Scene A
 bookGroup.add(sceneForestGroup);
 
 // The reusable transition controller for this chapter's scene pair
-sceneTransition = createSceneTransition({ groupA: sceneTownGroup, groupB: sceneForestGroup, tracking: 'pixels', pixelHeight: 120 });
+sceneTransition = createSceneTransition({ groupA: sceneTownGroup, groupB: sceneForestGroup, tracking: 'pixels', pixelHeight: 144 });
 window.__cinderfallTransition = sceneTransition; // debug: check flippedCount/progress in the console
 
 // SHARED BASE: the whole page buried in snow (both scenes sit on this)
@@ -1005,6 +1009,74 @@ const trailFeatherTex = (() => {
   return t;
 })();
 
+// Ground flip mask: one byte per ground cell, set when either member of the
+// town/forest tile pair flips. The ground materials sample it to blend the
+// two painted maps across ~1 cell with a noisy edge, so the day/night border
+// creeps like drifting snow instead of cutting a crisp square grid line.
+// Tiles stay fully OPAQUE (no transparent feather — the top-down view stays
+// clean); only the painted colour blends, inside each tile's own texture.
+const groundMaskData = new Uint8Array(GROUND_COLS * GROUND_ROWS);
+const groundMaskTex = new THREE.DataTexture(groundMaskData, GROUND_COLS, GROUND_ROWS, THREE.RedFormat);
+groundMaskTex.magFilter = THREE.LinearFilter;
+groundMaskTex.minFilter = THREE.LinearFilter;
+groundMaskTex.wrapS = THREE.ClampToEdgeWrapping;
+groundMaskTex.wrapT = THREE.ClampToEdgeWrapping;
+groundMaskTex.generateMipmaps = false;
+groundMaskTex.needsUpdate = true;
+sceneTransition.onFlip = (item) => {
+  const cell = item.groundCell;
+  if (!cell) return;
+  const idx = cell.r * GROUND_COLS + cell.c;
+  if (!groundMaskData[idx]) {
+    groundMaskData[idx] = 255;
+    groundMaskTex.needsUpdate = true;
+  }
+};
+function blendGroundMaterial(mat, otherTex, cacheKey) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCinderFlipMask = { value: groundMaskTex };
+    shader.uniforms.uCinderOtherMap = { value: otherTex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCinderGroundWorld;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvCinderGroundWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCinderFlipMask;\nuniform sampler2D uCinderOtherMap;\nvarying vec3 vCinderGroundWorld;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec2 cinderMaskUv = vec2((vCinderGroundWorld.x + 66.0) / 132.0, (vCinderGroundWorld.z + 47.0) / 94.0);
+        float cinderMask = texture2D(uCinderFlipMask, cinderMaskUv).r;
+        float cinderNoise = sin(vCinderGroundWorld.x * 1.71 + vCinderGroundWorld.z * 2.33) * 0.5
+                          + sin(vCinderGroundWorld.x * 0.43 - vCinderGroundWorld.z * 1.27) * 0.5;
+        float cinderBlend = smoothstep(0.36, 0.64, cinderMask + cinderNoise * 0.045);
+        vec3 cinderOther = texture2D(uCinderOtherMap, vMapUv).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, cinderOther, cinderBlend);
+      }`);
+  };
+  mat.customProgramCacheKey = () => cacheKey;
+  return mat;
+}
+// Weather gate: points (snow/petals) only render where the ground beneath
+// them has actually flipped — snow never falls on the sunny side of the
+// border, petals never drift in the midnight side.
+function addFlipMaskGate(mat, invert, cacheKey) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCinderFlipMask = { value: groundMaskTex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCinderFlipMask;\nvarying float vCinderFlipGate;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      {
+        vec4 cinderWorld = modelMatrix * vec4(transformed, 1.0);
+        float cinderM = texture2D(uCinderFlipMask, vec2((cinderWorld.x + 66.0) / 132.0, (cinderWorld.z + 47.0) / 94.0)).r;
+        vCinderFlipGate = ${invert ? '(1.0 - cinderM)' : 'cinderM'};
+      }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCinderFlipGate;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n      diffuseColor.a *= vCinderFlipGate;');
+  };
+  mat.customProgramCacheKey = () => cacheKey;
+  return mat;
+}
+
 // Tiled grounds: each tile flips WHOLE when it has been behind the camera.
 // One shared material + one texture per layer; per-tile UV subrects.
 function makeTiledGround(mat, y, isForest, parent, baseRX = 1, baseRY = 1) {
@@ -1028,7 +1100,9 @@ function makeTiledGround(mat, y, isForest, parent, baseRX = 1, baseRY = 1) {
       tile.receiveShadow = true;
       tile.renderOrder = isForest ? 2 : 1; // painter-ordered feather blends
       parent.add(tile);
-      const item = registerFlip(tile, x, z, isForest, Math.hypot(tw, th) / 2);
+      const item = registerFlip(tile, x, z, isForest, Math.hypot(tw, th) / 2, false,
+        new THREE.Sphere(new THREE.Vector3(x, y, z), Math.hypot(tw + 0.5, th + 0.5) / 2 + 0.05));
+      item.groundCell = { c, r };
       if (!isForest) townTileItems[r][c] = item;
     }
   }
@@ -1037,7 +1111,9 @@ function makeTiledGround(mat, y, isForest, parent, baseRX = 1, baseRY = 1) {
 // Scene A ground: painted sunny town map (solid, bright)
 const townGroundTex = makeTownGroundTexture();
 townGroundTex.anisotropy = 16;
-makeTiledGround(new THREE.MeshStandardMaterial({ map: townGroundTex, bumpMap: townGroundTex, bumpScale: 0.18, roughness: 0.96 }), 0.625, false, sceneTownGroup);
+const forestGroundTex = makeForestGroundTexture();
+forestGroundTex.anisotropy = 16;
+makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: townGroundTex, bumpMap: townGroundTex, bumpScale: 0.18, roughness: 0.96 }), forestGroundTex, 'cinderfall-ground-town'), 0.625, false, sceneTownGroup);
 
 // Dark forest floor underlay
 function makeForestFloorTexture() {
@@ -1077,9 +1153,7 @@ function makeForestFloorTexture() {
 }
 // Scene B ground: painted midnight forest floor, snow-dusted (ONE layer per
 // tile, paired 1:1 with the town tile above/below it — flips as a fine pair)
-const forestGroundTex = makeForestGroundTexture();
-forestGroundTex.anisotropy = 16;
-makeTiledGround(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.15, roughness: 0.96, color: 0xe9eff7 }), 0.64, true, sceneForestGroup);
+makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.15, roughness: 0.96, color: 0xe9eff7 }), townGroundTex, 'cinderfall-ground-forest'), 0.64, true, sceneForestGroup);
 
 // Neutral underlay beneath the feathered tiles: gaps at blend borders read
 // as shadowed ground instead of holes.
@@ -2352,10 +2426,10 @@ function makeSoftCircleTexture() {
   ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
-const ashMat = new THREE.PointsMaterial({
+const ashMat = addFlipMaskGate(new THREE.PointsMaterial({
   color: 0xf6f9ff, size: 0.24, transparent: true, opacity: 1.0,
   map: makeSoftCircleTexture(), alphaTest: 0.01, depthWrite: false
-});
+}), false, 'cinderfall-snow-gate');
 const ashPoints = new THREE.Points(ashGeo, ashMat);
 ashPoints.frustumCulled = false;
 scene.add(ashPoints);
@@ -2373,10 +2447,10 @@ for (let i = 0; i < petalCount; i++) {
 }
 const petalGeo = new THREE.BufferGeometry();
 petalGeo.setAttribute('position', new THREE.BufferAttribute(petalPos, 3));
-const petalMat = new THREE.PointsMaterial({
+const petalMat = addFlipMaskGate(new THREE.PointsMaterial({
   color: 0xffc4d8, size: 0.2, transparent: true, opacity: 0.5,
   map: makeSoftCircleTexture(), alphaTest: 0.01, depthWrite: false
-});
+}), true, 'cinderfall-petal-gate');
 const petalPoints = new THREE.Points(petalGeo, petalMat);
 petalPoints.frustumCulled = false;
 scene.add(petalPoints);
@@ -2401,7 +2475,7 @@ function applyWorldState(s) {
   ashMat.color.copy(s.particleColor);
   // SNOW IS PART OF THE TRANSITION RULE: zero before the trigger, it only
   // materializes as the world flips behind the camera (atmosphereMix).
-  ashMat.opacity = Math.min(1, s.particleOpacity * atmosphereMix + gust * 0.35 * atmosphereMix);
+  ashMat.opacity = Math.min(1, s.particleOpacity * (0.35 + 0.65 * atmosphereMix) + gust * 0.25 * atmosphereMix);
   petalMat.opacity = (1 - atmosphereMix) * 0.5;
   ashMat.size = 0.2 + gust * 0.14;
   renderer.toneMappingExposure = s.exposure;
@@ -2417,15 +2491,44 @@ function triggerSceneSwap() {
   if (swapTriggered || activeScene !== 'town') return;
   swapTriggered = true;
   activeScene = 'forest';
-  gust = 1; // storm gust announcing the change
+  gustClock = 0; gust = 0; // storm gust rises smoothly (envelope in animate), no instant fog jump
+  npcFadeClock = 0;
+  atmosphereBaseline = null;
   showSymbol('flame', 2800);
   sceneTransition.trigger(); // unmasks Scene B pieces as they flip behind the camera
-  // She was holding the mask. The gust takes her; the lantern dies with her.
-  npcGroup.visible = false;
+  // She was holding the mask. The gust takes her gradually; the lantern dies with her.
 }
 
-function updateFlipRegistry() {
-  atmosphereMix = sceneTransition.update(camera, renderer, scene); // pixel-tracked flips + turn progress
+function localGroundFlipFraction() {
+  if (!sceneTransition || !sceneTransition.triggered) return 0;
+  const tw = 132 / GROUND_COLS, th = 94 / GROUND_ROWS, range2 = 36 * 36;
+  let total = 0, flipped = 0;
+  for (let r = 0; r < GROUND_ROWS; r++) {
+    for (let c = 0; c < GROUND_COLS; c++) {
+      const item = townTileItems[r] && townTileItems[r][c];
+      if (!item) continue;
+      const dx = -66 + tw * (c + 0.5) - prince.position.x;
+      const dz = -47 + th * (r + 0.5) - prince.position.z;
+      if (dx * dx + dz * dz <= range2) {
+        total++;
+        if (item.flipped) flipped++;
+      }
+    }
+  }
+  return total ? flipped / total : 0;
+}
+function updateFlipRegistry(dt = 0.016) {
+  const turnProgress = sceneTransition.update(camera, renderer, scene); // pixel-tracked flips + turn progress
+  if (!sceneTransition.triggered) { atmosphereTarget = 0; atmosphereMix = 0; return; }
+  const local = localGroundFlipFraction();
+  if (atmosphereBaseline === null) atmosphereBaseline = local;
+  const denom = 1 - atmosphereBaseline;
+  const localProgress = denom > 0.08 ? THREE.MathUtils.clamp((local - atmosphereBaseline) / denom, 0, 1) : 0;
+  const easedTurn = turnProgress * turnProgress * (3 - 2 * turnProgress);
+  atmosphereTarget = Math.min(1, Math.max(easedTurn, localProgress * 0.92));
+  const blend = 1 - Math.exp(-Math.max(dt, 0.001) * 2.1);
+  atmosphereMix += (atmosphereTarget - atmosphereMix) * blend;
+  if (Math.abs(atmosphereTarget - atmosphereMix) < 0.001) atmosphereMix = atmosphereTarget;
 }
 
 const _forestColors = {};
@@ -2572,7 +2675,7 @@ function dropFootprint(x, z, yaw) {
   footSide *= -1;
   m.position.set(x + ox, 0.67, z + oz); // above both zone ground planes
   p1.add(m);
-  if (sceneTransition) sceneTransition.invalidateCache(); // new object for the pixel pass
+  // unowned on purpose: it stays out of the ID pass, so no cache rebuild on the walking path
   footprints.push({ mesh: m, mat, life: 1.0 });
   if (footprints.length > 90) {
     const old = footprints.shift();
@@ -2692,6 +2795,8 @@ for (const root of [wellGroup, spoonGroup]) {
 const lampLight = new THREE.PointLight(0xffb85c, 0, 20, 1.6);
 scene.add(lampLight);
 const streetLamps = [];
+const LAMP_LIT_COLOR = new THREE.Color(0xffe6b8);
+const LAMP_DEAD_COLOR = new THREE.Color(0x3a322a);
 function addStreetLamp(x, z) {
   const lg = new THREE.Group();
   const pole = new THREE.Mesh(
@@ -2957,7 +3062,7 @@ function addHills(parent, isForest) {
     mergePartsByMaterial(hg);
     parent.add(hg);
     registerFlip(hg, hx, hz, isForest, Math.hypot(sx, sz) * 0.6, false,
-      new THREE.Sphere(new THREE.Vector3(hx, sy * 0.5, hz), Math.hypot(sx, sz) * 0.62));
+      new THREE.Sphere(new THREE.Vector3(hx, sy * 0.5, hz), Math.hypot(Math.max(sx, sz), sy * 0.55) * 1.03));
   }
 }
 addHills(sceneTownGroup, false);
@@ -3581,12 +3686,20 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
 
-  // Storm gust from the swap decays away over ~2 seconds
-  gust *= Math.exp(-dt * 1.4);
-  if (gust < 0.001) gust = 0;
+  // Storm gust: rises over ~0.45s, holds a beat, releases by ~2.6s (never a one-frame jump)
+  if (gustClock < 4) {
+    gustClock += dt;
+    const attackRaw = Math.min(1, gustClock / 0.45);
+    const attack = attackRaw * attackRaw * (3 - 2 * attackRaw);
+    const releaseRaw = THREE.MathUtils.clamp((gustClock - 0.7) / 1.9, 0, 1);
+    const release = 1 - releaseRaw * releaseRaw * (3 - 2 * releaseRaw);
+    gust = attack * release;
+  } else {
+    gust = 0;
+  }
 
   // Flip whatever has been behind the camera, then blend atmosphere by flipped fraction
-  updateFlipRegistry();
+  updateFlipRegistry(dt);
   updateZoneFlipping();
 
   // Sun (day) swings to moon (night) and shadows follow the Prince across the map
@@ -3684,11 +3797,14 @@ function animate() {
     // Streetlamps: warm fairy-tale lanterns that die one by one as the world decays
     let nearestLamp = null, nearestDist = Infinity;
     for (const lamp of streetLamps) {
-      const alive = activeScene === 'town' && ZONE_STATES.town[0].lampLevel > lamp.deathThreshold && !lamp.flipItem?.flipped;
       const d = Math.hypot(prince.position.x - lamp.x, prince.position.z - lamp.z);
-      const target = alive ? (d < 16 ? 1.4 : 0.45) : 0;
+      const baseGlow = d < 16 ? 1.4 : 0.45;
+      const decay = THREE.MathUtils.clamp((atmosphereMix - lamp.deathThreshold * 0.45) / 0.55, 0, 1);
+      const sputter = decay > 0.02 && decay < 0.98
+        ? Math.max(0.3, 0.72 + 0.28 * Math.sin(t * 21 + lamp.x * 3.1) * Math.sin(t * 7.7 + lamp.z * 1.7)) : 1;
+      const target = lamp.flipItem?.flipped ? 0 : baseGlow * (1 - decay) * sputter;
       lamp.glow += (target - lamp.glow) * Math.min(1, dt * 5);
-      lamp.bulbMat.color.setHex(alive ? 0xffe6b8 : 0x3a322a);
+      lamp.bulbMat.color.copy(LAMP_DEAD_COLOR).lerp(LAMP_LIT_COLOR, Math.min(1, lamp.glow / 1.4));
       if (lamp.halo) lamp.halo.material.opacity = lamp.glow * 0.17;
       if (d < nearestDist) { nearestDist = d; nearestLamp = lamp; }
     }
@@ -3761,14 +3877,23 @@ function animate() {
 
   // The NPC sways in the storm wind, lantern flickering, until the swap takes her
   if (npcGroup.visible) {
+    let npcFade = 1;
+    if (npcFadeClock >= 0) {
+      npcFadeClock += dt;
+      const fp = Math.min(1, npcFadeClock / 0.9);
+      npcFade = 1 - fp * fp * (3 - 2 * fp);
+      if (fp >= 1) npcGroup.visible = false;
+    }
     npcSprite.position.y = 2.55 + Math.sin(t * 1.4) * 0.07;
     npcSprite.material.rotation = Math.sin(t * 0.9) * 0.03;
-    npcLight.intensity = 7 + Math.sin(t * 9.3) * 1.1 + Math.sin(t * 23) * 0.5;
-    npcRing.material.opacity = 0.28 + Math.sin(t * 2.6) * 0.1;
+    npcSprite.material.opacity = npcFade;
+    npcLight.intensity = (7 + Math.sin(t * 9.3) * 1.1 + Math.sin(t * 23) * 0.5) * npcFade;
+    npcRing.material.opacity = (0.28 + Math.sin(t * 2.6) * 0.1) * npcFade;
   }
 
   // STORM: flakes fall fast, slant with the wind, and follow the Prince
   ashPoints.position.set(prince.position.x, 0, prince.position.z);
+  if (swapTriggered) {
   const attr = ashGeo.getAttribute('position');
   const pSpeed = currentState.particleSpeed * (1 + gust * 0.8);
   const windX = -6.5 - gust * 9; // driving sideways blast
@@ -3788,6 +3913,7 @@ function animate() {
     attr.setZ(i, z);
   }
   attr.needsUpdate = true;
+  }
 
   // Petals: slow sunny drift, swirling sideways, gone by midnight
   petalPoints.position.set(prince.position.x, 0, prince.position.z);
@@ -3809,8 +3935,8 @@ function animate() {
   gradePass.uniforms.uMix.value = atmosphereMix;
   gradePass.uniforms.uTime.value = t;
   bloomPass.strength = 0.12 + atmosphereMix * 0.18 + gust * 0.18;
-  sunShaftMat.opacity = 0.10 + Math.sin(t * 0.6) * 0.02;
-  moonShaftMat.opacity = 0.11 + Math.sin(t * 0.45 + 2.0) * 0.03;
+  sunShaftMat.opacity = (0.10 + Math.sin(t * 0.6) * 0.02) * (1 - atmosphereMix * 0.8);
+  moonShaftMat.opacity = (0.11 + Math.sin(t * 0.45 + 2.0) * 0.03) * atmosphereMix;
   for (const m of mistPlanes) {
     m.mesh.position.x = m.baseX + Math.sin(t * 0.07 + m.phase) * 3.5;
   }
