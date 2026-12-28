@@ -61,14 +61,14 @@ const ZONE_STATES = {
   forest: [
     // SCENE B — MIDNIGHT: pitch-dark deep woods, driving snowstorm, witch's house
     {
-      skyTint: 0x2e3c5e, bg: 0x05070f, fog: 0x0a0f1c, fogDensity: 0.0125,
-      hemiSky: 0x6f87b8, hemiGround: 0x10151f, hemiIntensity: 0.5,
-      moonColor: 0x9db4e8, moonIntensity: 0.55,
+      skyTint: 0x3b4f78, bg: 0x0a0f1e, fog: 0x101a2c, fogDensity: 0.0108,
+      hemiSky: 0x7f9cc4, hemiGround: 0x1c2735, hemiIntensity: 0.6,
+      moonColor: 0x9db4e8, moonIntensity: 0.75,
       candleIntensity: 2.0, candleScale: 0.6,
       particleColor: 0xffffff, particleSpeed: -4.6, particleOpacity: 1.0,
       damage: 0.1, treeHealth: 0.8, lampLevel: 0.0,
       sunOpacity: 0.0, starOpacity: 0.85, starDroop: 0.55,
-      scorch: 0.0, exposure: 0.95
+      scorch: 0.0, exposure: 1.0
     }
   ]
 };
@@ -351,8 +351,8 @@ function makeForestGroundTexture() {
   const X = (x) => (x + 66) / 132 * W;
   const Y = (z) => (z + 47) / 94 * H;
 
-  ctx.fillStyle = '#3d5346'; ctx.fillRect(0, 0, W, H);
-  const blobCols = ['#2c4638', '#4a6350', '#35482f', '#3d3654', '#2e4034', '#46543c'];
+  ctx.fillStyle = '#33465a'; ctx.fillRect(0, 0, W, H);
+  const blobCols = ['#26374a', '#3d5266', '#2c3e33', '#3a3f5c', '#2a3a34', '#46543f'];
   for (let i = 0; i < 300; i++) {
     const x = rnd() * W, y = rnd() * H, r = 40 + rnd() * 200;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -368,13 +368,18 @@ function makeForestGroundTexture() {
   for (let i = 0; i < 560; i++) {
     const x = rnd() * W, y = rnd() * H, r = 14 + rnd() * 70;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(219,231,245,0.5)');
+    g.addColorStop(0, 'rgba(219,231,245,0.65)');
     g.addColorStop(1, 'rgba(219,231,245,0)');
-    ctx.globalAlpha = 0.22 + rnd() * 0.3;
+    ctx.globalAlpha = 0.3 + rnd() * 0.35;
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Sparkle grains so the snow blanket glints under the moon instead of reading flat
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.5)' : 'rgba(170,195,230,0.35)';
+    ctx.fillRect(rnd() * W, rnd() * H, 1.6, 1.6);
+  }
 
   // Dark canopy-shadow bushes (top-down), kept off the trail & witch clearing
   for (let i = 0; i < 170; i++) {
@@ -691,8 +696,8 @@ function makeCloudCutoutTexture() {
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 450);
 let camYaw = -0.45; // camera SW of the Prince, looking NE: castle lands upper-left, river right
-let camPitch = 0.38;
-let camDist = 18.0;
+let camPitch = 0.35;
+let camDist = 16.5;
 const camTarget = new THREE.Vector3(4.2, 1.8, 12); // starts on the Prince (trailX(12) ~= 4.2)
 
 
@@ -1114,7 +1119,7 @@ const townGroundTex = makeTownGroundTexture();
 townGroundTex.anisotropy = 16;
 const forestGroundTex = makeForestGroundTexture();
 forestGroundTex.anisotropy = 16;
-makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: townGroundTex, bumpMap: townGroundTex, bumpScale: 0.18, roughness: 0.96 }), forestGroundTex, 'cinderfall-ground-town'), 0.625, false, sceneTownGroup);
+makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: townGroundTex, bumpMap: townGroundTex, bumpScale: 0.24, roughness: 0.96 }), forestGroundTex, 'cinderfall-ground-town'), 0.625, false, sceneTownGroup);
 
 // Dark forest floor underlay
 function makeForestFloorTexture() {
@@ -1154,7 +1159,7 @@ function makeForestFloorTexture() {
 }
 // Scene B ground: painted midnight forest floor, snow-dusted (ONE layer per
 // tile, paired 1:1 with the town tile above/below it — flips as a fine pair)
-makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.15, roughness: 0.96, color: 0xe9eff7 }), townGroundTex, 'cinderfall-ground-forest', true), 0.64, true, sceneForestGroup);
+makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.22, roughness: 0.96, color: 0xe9eff7 }), townGroundTex, 'cinderfall-ground-forest', true), 0.64, true, sceneForestGroup);
 
 // Neutral underlay beneath the feathered tiles: gaps at blend borders read
 // as shadowed ground instead of holes.
@@ -1760,7 +1765,10 @@ const treeTrunkMat = new THREE.MeshPhysicalMaterial({
   map: feltBrownMaps.map, normalMap: feltBrownMaps.normalMap, roughnessMap: feltBrownMaps.roughnessMap,
   roughness: 1, sheen: 0.6, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xc9a06a)
 });
-const treeDeadMat = new THREE.MeshStandardMaterial({ color: 0x33262e, roughness: 1 });
+const treeDeadMat = new THREE.MeshPhysicalMaterial({
+  map: feltBrownMaps.map, normalMap: feltBrownMaps.normalMap, roughnessMap: feltBrownMaps.roughnessMap,
+  color: 0xa79aa8, roughness: 1, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x8fa3cc)
+});
 const treeCanopyMats = [0xffffff, 0xdcebBE, 0xcfe0b2].map((tint) => new THREE.MeshPhysicalMaterial({
   ...feltLeafMaps, color: tint, roughness: 1,
   sheen: 0.9, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xbfe3a0)
@@ -2235,7 +2243,8 @@ function buildPrinceSprite() {
     left: makePrinceAngleTexture('left')
   };
   const mat = new THREE.MeshLambertMaterial({
-    map: tex.front, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide
+    map: tex.front, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
+    emissive: 0x2a2019, emissiveIntensity: 1
   });
   // cylindrical billboard: the paper puppet always faces the camera;
   // the drawn angle swaps as the Prince turns relative to the view
@@ -2428,7 +2437,7 @@ function makeSoftCircleTexture() {
   return new THREE.CanvasTexture(c);
 }
 const ashMat = addFlipMaskGate(new THREE.PointsMaterial({
-  color: 0xf6f9ff, size: 0.24, transparent: true, opacity: 1.0,
+  color: 0xf6f9ff, size: 0.2, transparent: true, opacity: 1.0,
   map: makeSoftCircleTexture(), alphaTest: 0.01, depthWrite: false
 }), false, 'cinderfall-snow-gate');
 const ashPoints = new THREE.Points(ashGeo, ashMat);
@@ -3339,12 +3348,12 @@ addTrailStones(sceneForestGroup, true);
   function buildBushes(parent, isForest) {
     const mat = new THREE.MeshPhysicalMaterial({
       ...feltLeafMaps, roughness: 1,
-      color: isForest ? 0x5d718c : 0xffffff,
+      color: isForest ? 0xaebfd4 : 0xffffff,
       sheen: 0.9, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xaed890)
     });
     const BLOBS = 5;
     const dayCols = [0x7fae56, 0x6d9c4a, 0x93bd68, 0x5d8a3e];
-    const nightCols = [0x51627a, 0x46586e, 0x5f7089, 0x3e4f66];
+    const nightCols = [0x6d829e, 0x5d728c, 0x7b8fa8, 0x546a84];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     // One registered item per bush cluster (fine-grained flips)
@@ -3592,29 +3601,29 @@ const gradePass = new ShaderPass({
       float distC = length(cdir) * 1.35;
       float edge = smoothstep(0.35, 1.0, distC);
       // Midnight chromatic fringe bleeding in from the frame edges
-      vec2 ca = cdir * edge * 0.016 * uMix;
+      vec2 ca = cdir * edge * 0.007 * uMix;
       vec3 col;
       col.r = texture2D(tDiffuse, vUv + ca).r;
       col.g = texture2D(tDiffuse, vUv).g;
       col.b = texture2D(tDiffuse, vUv - ca).b;
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
       // Saturation: sunny punchy <-> midnight drained
-      col = mix(vec3(lum), col, mix(1.06, 0.78, uMix));
+      col = mix(vec3(lum), col, mix(1.06, 0.88, uMix));
       // Split-toning: warm shadows/gold highlights by day, teal shadows/blue highlights by night
-      vec3 shadowTint = mix(vec3(1.05, 0.98, 0.87), vec3(0.60, 0.82, 1.14), uMix);
-      vec3 highTint = mix(vec3(1.04, 1.01, 0.92), vec3(0.84, 0.92, 1.10), uMix);
+      vec3 shadowTint = mix(vec3(1.05, 0.98, 0.87), vec3(0.72, 0.88, 1.10), uMix);
+      vec3 highTint = mix(vec3(1.04, 1.01, 0.92), vec3(0.90, 0.96, 1.08), uMix);
       col *= mix(shadowTint, highTint, smoothstep(0.08, 0.95, lum));
       // Contrast curve deepens at midnight
       float lum2 = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(lum2), col, mix(1.02, 1.18, uMix));
+      col = mix(vec3(lum2), col, mix(1.02, 1.12, uMix));
       // Golden sun bloom lift by day; cold shadow lift by night
       col += vec3(0.020, 0.012, 0.0) * (1.0 - uMix) * pow(max(lum2, 0.0), 2.0);
       col += vec3(0.010, 0.018, 0.042) * uMix * (1.0 - lum2);
       // Vignette: gentle by day, closing in at midnight
-      col *= 1.0 - edge * mix(0.12, 0.50, uMix);
+      col *= 1.0 - edge * mix(0.12, 0.36, uMix);
       // Film grain: clean by day, gritty storm-night
       float grain = hashGrain(vUv * vec2(1920.0, 1080.0) + fract(uTime) * 17.0);
-      col += (grain - 0.5) * mix(0.012, 0.055, uMix);
+      col += (grain - 0.5) * mix(0.010, 0.026, uMix) * (0.45 + 0.55 * smoothstep(0.0, 0.7, lum2));
       gl_FragColor = vec4(col, 1.0);
     }
   `
@@ -3935,8 +3944,9 @@ function animate() {
   // Post: grade follows flip progress; shafts breathe; mist drifts; Prince contact shadow
   gradePass.uniforms.uMix.value = atmosphereMix;
   gradePass.uniforms.uTime.value = t;
-  bloomPass.strength = 0.12 + atmosphereMix * 0.18 + gust * 0.18;
+  bloomPass.strength = 0.10 + atmosphereMix * 0.10 + gust * 0.15;
   sunShaftMat.opacity = (0.10 + Math.sin(t * 0.6) * 0.02) * (1 - atmosphereMix * 0.8);
+  mistMat.opacity = 0.08 + atmosphereMix * 0.12;
   moonShaftMat.opacity = (0.11 + Math.sin(t * 0.45 + 2.0) * 0.03) * atmosphereMix;
   for (const m of mistPlanes) {
     m.mesh.position.x = m.baseX + Math.sin(t * 0.07 + m.phase) * 3.5;
