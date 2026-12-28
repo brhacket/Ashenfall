@@ -1032,7 +1032,7 @@ sceneTransition.onFlip = (item) => {
     groundMaskTex.needsUpdate = true;
   }
 };
-function blendGroundMaterial(mat, otherTex, cacheKey) {
+function blendGroundMaterial(mat, otherTex, cacheKey, invert = false) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCinderFlipMask = { value: groundMaskTex };
     shader.uniforms.uCinderOtherMap = { value: otherTex };
@@ -1049,7 +1049,8 @@ function blendGroundMaterial(mat, otherTex, cacheKey) {
                           + sin(vCinderGroundWorld.x * 0.43 - vCinderGroundWorld.z * 1.27) * 0.5;
         float cinderBlend = smoothstep(0.36, 0.64, cinderMask + cinderNoise * 0.045);
         vec3 cinderOther = texture2D(uCinderOtherMap, vMapUv).rgb;
-        diffuseColor.rgb = mix(diffuseColor.rgb, cinderOther, cinderBlend);
+        float cinderMix = ${invert ? '(1.0 - cinderBlend)' : 'cinderBlend'};
+        diffuseColor.rgb = mix(diffuseColor.rgb, cinderOther, cinderMix);
       }`);
   };
   mat.customProgramCacheKey = () => cacheKey;
@@ -1153,7 +1154,7 @@ function makeForestFloorTexture() {
 }
 // Scene B ground: painted midnight forest floor, snow-dusted (ONE layer per
 // tile, paired 1:1 with the town tile above/below it — flips as a fine pair)
-makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.15, roughness: 0.96, color: 0xe9eff7 }), townGroundTex, 'cinderfall-ground-forest'), 0.64, true, sceneForestGroup);
+makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forestGroundTex, bumpMap: forestGroundTex, bumpScale: 0.15, roughness: 0.96, color: 0xe9eff7 }), townGroundTex, 'cinderfall-ground-forest', true), 0.64, true, sceneForestGroup);
 
 // Neutral underlay beneath the feathered tiles: gaps at blend borders read
 // as shadowed ground instead of holes.
