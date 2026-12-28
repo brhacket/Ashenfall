@@ -1166,7 +1166,7 @@ makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forest
 {
   const underlay = new THREE.Mesh(
     new THREE.PlaneGeometry(132.5, 94.5),
-    new THREE.MeshStandardMaterial({ map: townGroundTex, roughness: 1 }));
+    blendGroundMaterial(new THREE.MeshStandardMaterial({ map: townGroundTex, roughness: 1 }), forestGroundTex, 'cinderfall-ground-underlay'));
   underlay.rotation.x = -Math.PI / 2;
   underlay.position.y = 0.6;
   underlay.receiveShadow = true;
@@ -1628,7 +1628,7 @@ function addHouse(x, z, w, h, d, opts = {}) {
   const sphere = new THREE.Sphere(new THREE.Vector3(x, 0.56 + (bodyTop + roofH) * 0.5, z),
     Math.hypot(w, d, bodyTop + roofH) / 2 + 1.2);
   const flipItem = registerFlip(root, x, z, isForest, Math.max(w, d) * 0.85, false, sphere);
-  if (!isForest || isWitch) colliders.push({ x, z, r: Math.max(w, d) * 0.62 + (variant === 'wing' ? 1.2 : 0) });
+  colliders.push({ x, z, r: Math.max(w, d) * 0.62 + (variant === 'wing' ? 1.2 : 0), flipItem, isForest });
   // Soft contact-shadow blob grounds the house
   const blob = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -1713,7 +1713,6 @@ for (let i = 0; i < 26; i++) {
   post.castShadow = true;
   fenceGroup.add(post);
   fencePosts.push([fx, fz]);
-  colliders.push({ x: fx, z: fz, r: 0.5 });
 }
 // Rails strung between neighbouring posts (two heights, slightly sagging)
 for (let i = 0; i < fencePosts.length - 1; i++) {
@@ -1732,7 +1731,8 @@ for (let i = 0; i < fencePosts.length - 1; i++) {
 }
 mergePartsByMaterial(fenceGroup);
 sceneForestGroup.add(fenceGroup);
-registerFlip(fenceGroup, 2, 40, true, 14);
+const fenceFlip = registerFlip(fenceGroup, 2, 40, true, 14);
+for (const [fx, fz] of fencePosts) colliders.push({ x: fx, z: fz, r: 0.5, flipItem: fenceFlip, isForest: true });
 
 // Clustered mushrooms along the forest paths (handmade, slightly wrong colours)
 const mushroomCapMat = new THREE.MeshStandardMaterial({ color: 0xb9a3d9, roughness: 0.85 });
@@ -1881,9 +1881,9 @@ function makeSimpleTree(parent, x, z, opts = {}) {
 
   mergePartsByMaterial(g);
   parent.add(g);
-  colliders.push({ x, z, r: 1.0 * s });
   const sphere = new THREE.Sphere(new THREE.Vector3(x, 0.6 + 2.9 * s, z), 3.6 * s + 1);
-  registerFlip(g, x, z, isForest, 4 * s, false, sphere);
+  const treeFlip = registerFlip(g, x, z, isForest, 4 * s, false, sphere);
+  colliders.push({ x, z, r: 1.0 * s, flipItem: treeFlip, isForest });
   return g;
 }
 
@@ -1905,9 +1905,9 @@ function makeStoneMarker(parent, x, z, isForest) {
   partBox(g, 0.55, 0.1, 0.04, groove, 0, hgt * 0.68, 0.17, 0, 0, -Math.PI / 4, false);
   mergePartsByMaterial(g);
   parent.add(g);
-  colliders.push({ x, z, r: 0.8 });
-  registerFlip(g, x, z, isForest, 2, false,
+  const markerFlip = registerFlip(g, x, z, isForest, 2, false,
     new THREE.Sphere(new THREE.Vector3(x, 1.4, z), 2.2));
+  colliders.push({ x, z, r: 0.8, flipItem: markerFlip, isForest });
 }
 
 // Town trees (inner ring) — styles cycle by seed so neighbours differ
@@ -2532,10 +2532,11 @@ function updateFlipRegistry(dt = 0.016) {
   if (!sceneTransition.triggered) { atmosphereTarget = 0; atmosphereMix = 0; return; }
   const local = localGroundFlipFraction();
   if (atmosphereBaseline === null) atmosphereBaseline = local;
+  if (turnProgress >= 0.999 || local >= 0.999) sceneTransition.forceComplete();
   const denom = 1 - atmosphereBaseline;
   const localProgress = denom > 0.08 ? THREE.MathUtils.clamp((local - atmosphereBaseline) / denom, 0, 1) : 0;
   const easedTurn = turnProgress * turnProgress * (3 - 2 * turnProgress);
-  atmosphereTarget = Math.min(1, Math.max(easedTurn, localProgress * 0.92));
+  atmosphereTarget = Math.min(1, Math.max(easedTurn, localProgress));
   const blend = 1 - Math.exp(-Math.max(dt, 0.001) * 2.1);
   atmosphereMix += (atmosphereTarget - atmosphereMix) * blend;
   if (Math.abs(atmosphereTarget - atmosphereMix) < 0.001) atmosphereMix = atmosphereTarget;
@@ -2785,9 +2786,9 @@ const wellGroup = new THREE.Group();
 }
 wellGroup.position.set(0, 0.55, 0);
 mergePartsByMaterial(wellGroup);
-colliders.push({ x: 0, z: 0, r: 3.0 });
 sceneTownGroup.add(wellGroup);
-registerFlip(wellGroup, 0, 0, false, 4, false, new THREE.Sphere(new THREE.Vector3(0, 2.6, 0), 4.4));
+const wellFlip = registerFlip(wellGroup, 0, 0, false, 4, false, new THREE.Sphere(new THREE.Vector3(0, 2.6, 0), 4.4));
+colliders.push({ x: 0, z: 0, r: 3.0, flipItem: wellFlip, isForest: false });
 
 // Static town decor materials (well + spoon) darkened instantly when Town flips behind the camera
 const townStaticMats = [];
@@ -2832,8 +2833,8 @@ function addStreetLamp(x, z) {
 
   lg.position.set(x, 0.55, z);
   sceneTownGroup.add(lg); // lamps belong to Scene A only
-  colliders.push({ x, z, r: 0.45 });
   const lampFlip = registerFlip(lg, x, z, false, 3);
+  colliders.push({ x, z, r: 0.45, flipItem: lampFlip, isForest: false });
   // Each lamp dies at a different point in the world's decay (uneven, organic)
   streetLamps.push({ x, z, bulbMat, halo, flipItem: lampFlip, glow: 0, deathThreshold: 0.1 + Math.random() * 0.8 });
 }
@@ -3006,8 +3007,8 @@ for (let i = 0; i < 44; i++) {
     }
     mergePartsByMaterial(pg);
     sceneTownGroup.add(pg);
-    colliders.push({ x: px, z: pz, r: 1.2 });
-    registerFlip(pg, px, pz, false, 3);
+    const barrelFlip = registerFlip(pg, px, pz, false, 3);
+    colliders.push({ x: px, z: pz, r: 1.2, flipItem: barrelFlip, isForest: false });
   });
 }
 
@@ -3017,6 +3018,8 @@ for (let i = 0; i < 44; i++) {
 // (freestanding set-pieces from the reference shot; each side of the
 //  transition gets its own registered group so the pixel rule governs all)
 const cloudSprites = [];
+const CLOUD_DAY_COLOR = new THREE.Color(0xffffff);
+const CLOUD_NIGHT_COLOR = new THREE.Color(0x46587e);
 
 function addFeltTree(parent, x, z, s, isForest) {
   return makeSimpleTree(parent, x, z, { s, isForest });
@@ -3434,10 +3437,10 @@ function addSignpost(parent, isForest) {
 
   g.position.set(7.6, 0.62, 8.2);
   if (isForest) g.rotation.z = 0.13;
-  if (!isForest) colliders.push({ x: 7.6, z: 8.2, r: 0.6 });
   mergePartsByMaterial(g);
   parent.add(g);
-  registerFlip(g, 7.6, 8.2, isForest, 3);
+  const signFlip = registerFlip(g, 7.6, 8.2, isForest, 3);
+  colliders.push({ x: 7.6, z: 8.2, r: 0.6, flipItem: signFlip, isForest });
 }
 addSignpost(sceneTownGroup, false);
 addSignpost(sceneForestGroup, true);
@@ -3635,7 +3638,7 @@ composer.addPass(new OutputPass());
 
 // Solid set-piece colliders are registered by each builder (houses, trees,
 // well, lamps, props, markers); the NPC herself is the last one.
-colliders.push({ x: 0, z: -43, r: 0.9 }); // the NPC herself
+colliders.push({ x: 0, z: -43, r: 0.9, npc: true }); // the NPC herself (deactivates as she dissolves)
 
 // ---- Main Loop ----
 const clock = new THREE.Clock();
@@ -3759,6 +3762,8 @@ function animate() {
       prince.position.z = Math.max(-42.0, Math.min(44.0, prince.position.z + mz * speed * dt));
       // Solid set-pieces push the Prince out (he must not clip through houses/trees)
       for (const c of colliders) {
+        if (c.flipItem && (c.isForest ? !c.flipItem.flipped : c.flipItem.flipped)) continue;
+        if (c.npc && npcFadeClock >= 0) continue;
         const dx = prince.position.x - c.x, dz = prince.position.z - c.z;
         const rr = c.r + 0.85;
         const d2 = dx * dx + dz * dz;
@@ -3954,7 +3959,11 @@ function animate() {
   princeBlob.position.set(prince.position.x, 0.68, prince.position.z);
   const blobSquash = 1 + Math.sin(t * 12) * 0.06;
   princeBlob.scale.set(blobSquash, blobSquash, 1);
-  for (const cs of cloudSprites) cs.sprite.position.x = cs.baseX + Math.sin(t * 0.05 + cs.phase) * 3.2;
+  for (const cs of cloudSprites) {
+    cs.sprite.position.x = cs.baseX + Math.sin(t * 0.05 + cs.phase) * 3.2;
+    cs.sprite.material.opacity = 0.96 * (1 - atmosphereMix * 0.82);
+    cs.sprite.material.color.copy(CLOUD_DAY_COLOR).lerp(CLOUD_NIGHT_COLOR, atmosphereMix);
+  }
 
   composer.render();
 }

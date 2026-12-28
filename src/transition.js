@@ -352,6 +352,21 @@ export function createSceneTransition(opts = {}) {
     return progress;
   }
 
+  // Completion guarantee: flip EVERY remaining item now, so the new scene
+  // is spawned whole and no old-scene pieces linger anywhere afterwards.
+  function forceComplete() {
+    if (!triggered) return false;
+    let any = false;
+    for (const item of items) {
+      if (!item.flipped) { flipItem(item); any = true; }
+    }
+    progress = 1;
+    _pxState.active = false;
+    _pxState.peel = 0;
+    _pxState.found.clear();
+    return any;
+  }
+
   function reset() {
     triggered = false;
     flippedCount = 0;
@@ -373,6 +388,7 @@ export function createSceneTransition(opts = {}) {
     trigger,
     arm: trigger,
     update,
+    forceComplete,
     reset,
     warmup,
     setGroups(a, b) { groupA = a; groupB = b; },
