@@ -4,3 +4,12 @@ dist/
 
 # Local-only design document (never commit)
 KeyMoments.md
+# Local-only plan files (never commit)
+Plan-VisualIdentity.md
+# Local-only rebuild plan (never commit)
+Plan-Rebuild.md
+
+popbook/
+vite.demo.config.mjs
+
+Plan-PopupBook.md

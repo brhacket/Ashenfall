@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<meta http-equiv="Cache-Control" content="no-cache"/>
+<title>Ashenfall — Pop-Up Book Demo</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#241a3d 0%,#4a2440 30%,#8a3a30 52%,#c75b28 72%,#f2a03c 100%);font-family:Georgia,'Times New Roman',serif;color:#f2e7cd}
+  body{background:radial-gradient(ellipse 65% 48% at 28% 16%, rgba(255,190,110,0.50), rgba(255,190,110,0) 60%),linear-gradient(#241a3d 0%,#4a2440 30%,#8a3a30 52%,#c75b28 72%,#f2a03c 100%)}
+  #app{position:fixed;inset:0}
+  canvas{display:block;cursor:none}
+  #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center, transparent 52%, rgba(24,10,18,0.42) 100%)}
+  #bookmark{position:fixed;top:0;left:20px;width:38px;padding:12px 0 18px;background:linear-gradient(#f6ecd4,#e2cda4);border:1px solid rgba(122,84,58,.55);border-top:none;clip-path:polygon(0 0,100% 0,100% 100%,50% 87%,0 100%);opacity:.38;transition:opacity .35s;pointer-events:none;z-index:40;text-align:center}
+  #bookmark.danger{opacity:1}
+  .heartSeal{display:block;width:18px;height:18px;margin:8px auto;background:#c8402f;clip-path:polygon(50% 2%,70% 14%,98% 20%,86% 46%,50% 98%,14% 46%,2% 20%,30% 14%)}
+  .heartSeal.torn{background:#7b5a52;opacity:.5;clip-path:polygon(50% 0,78% 22%,100% 30%,70% 52%,88% 78%,52% 66%,30% 100%,24% 64%,0 48%,30% 38%,16% 14%)}
+  .scrapSeal{display:inline-block;width:10px;height:10px;margin:2px 1px;background:#e9dcc0;clip-path:polygon(50% 0,100% 100%,0 78%);opacity:.22}
+  .scrapSeal.got{opacity:1;background:#fff3c4}
+  #hurtFlash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center, rgba(150,20,15,.06) 48%, rgba(150,20,15,.55) 100%);opacity:0;z-index:45}
+  #pageFlip{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,#e3d3ae,#f8f0dc 55%,#e3d3ae);transform:scaleX(0);transform-origin:left center;z-index:60}
+  #bookmark,#vig,#hurtFlash,#pageFlip{display:none!important} /* overlay graphics removed — original clean screen (JS still updates the hidden nodes harmlessly) */
+  #touchBtns{display:none}
+  body.touch #touchBtns{display:block}
+  #touchBtns button{position:fixed;width:56px;height:56px;border-radius:50%;border:2px solid rgba(242,215,168,.65);background:rgba(36,22,34,.45);color:#f2e7cd;font-size:22px;touch-action:none;z-index:55}
+  #touchBtns button[data-act="atk"]{right:22px;bottom:92px}
+  #touchBtns button[data-act="def"]{right:92px;bottom:52px}
+  #touchBtns button[data-act="use"]{right:24px;bottom:166px}
+  #touchBtns button[data-act="jump"]{right:96px;bottom:150px}
+  #touchBtns button[data-act="roll"]{right:164px;bottom:86px}
+  .hud{position:fixed;top:14px;left:16px;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.65);max-width:min(440px,72vw)}
+  .hud h1{margin:0;font-size:clamp(18px,3.4vw,28px);letter-spacing:.18em;font-weight:600}
+  .hud p{margin:6px 0 0;font-style:italic;font-size:clamp(12px,2vw,15px);color:#e6d9bd;line-height:1.45}
+  #stats{position:fixed;top:14px;right:16px;background:rgba(24,14,26,.62);border:1px solid rgba(242,215,168,.35);border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.55;min-width:168px;backdrop-filter:blur(3px)}
+  #stats b{color:#ffd9a0;font-weight:600}
+  #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;background:rgba(24,14,26,.55);border:1px solid rgba(242,215,168,.3);border-radius:999px;padding:7px 16px;font-size:13px;font-style:italic;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  #joy{position:fixed;left:22px;bottom:58px;width:112px;height:112px;border-radius:50%;border:2px solid rgba(242,215,168,.55);background:rgba(36,22,34,.35);display:none;touch-action:none}
+  #nub{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(242,215,168,.85);transform:translate(-50%,-50%)}
+  body.touch #joy{display:block}
+  @media (pointer:coarse){ .hud p.desktop{display:none} }
+  .hud,#stats,#hint,#ver{display:none} /* R31 slice: clean screen by default */
+  body.debug .hud{display:block}
+  body.debug #stats{display:block}
+  body.debug #hint{display:block}
+  body.debug #ver{display:block}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vig"></div>
+<div id="bookmark"><span class="heartSeal"></span><span class="heartSeal"></span><span class="heartSeal"></span><span class="heartSeal"></span><span class="scrapSeal"></span><span class="scrapSeal"></span><span class="scrapSeal"></span><span class="scrapSeal"></span><span class="scrapSeal"></span></div>
+<div id="hurtFlash"></div><div id="pageFlip"></div>
+<div id="touchBtns"><button data-act="jump" type="button">▲</button><button data-act="roll" type="button">⟳</button><button data-act="atk" type="button">✦</button><button data-act="use" type="button">♥</button><button data-act="def" type="button">◈</button></div>
+<div class="hud">
+  <h1>POP-UP BOOK</h1>
+  <p>Walk closer — the book opens around you.<br/>Far away the buildings are only ink.</p>
+  <p class="desktop">WASD / arrows walk · click + mouse to look around (ESC releases) · wheel zoom · Shift run · R reset view · T tilt-shift · <b>B ground</b> · <b>C compare</b><br/><span style="color:#ffd9a0;font-style:normal">R34 — Hold the Page test · press H for debug</span></p>
+</div>
+<div id="stats">warming up…</div>
+<script>window.addEventListener('error',function(e){var d=document.getElementById('errBox');if(!d){d=document.createElement('div');d.id='errBox';d.style.cssText='position:fixed;left:16px;bottom:52px;background:rgba(60,10,10,.85);color:#ffd9d0;border:1px solid #ff9a8a;border-radius:8px;padding:10px 14px;font-size:13px;max-width:70vw;z-index:99;white-space:pre-wrap';document.body.appendChild(d);}d.textContent='R21 error: '+(e.message||e.error||'unknown')+' @'+(e.lineno||'?');});</script>
+<div id="ver" style="position:fixed;right:16px;bottom:14px;background:rgba(24,14,26,.62);border:1px solid rgba(255,217,160,.6);color:#ffd9a0;border-radius:999px;padding:6px 14px;font-size:13px;font-style:italic;pointer-events:none">R34 · Hold the Page</div>
+<div id="hint">walk toward a house — watch the paper unfold from the page</div>
+<div id="joy"><div id="nub"></div></div>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module" src="./popbook-demo.js?v=round34clean1"></script>
+</body>
+</html>
