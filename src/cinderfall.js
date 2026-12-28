@@ -1887,350 +1887,395 @@ registerFlip(spoonGroup, 5.4, 2.8, false, 6);
 // ---- 3D STUFFED PUPPET PRINCE — soft handmade doll built from felt parts ----
 // Button eyes with thread crosses, yarn-strand hair (tubes), plush swinging
 // arms/legs, felt tunic + cape, button buckle/clasp, felt crown, toy sword.
-function makePrinceBlobTexture() {
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
-  const cx = cv.getContext('2d');
-  const g = cx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  g.addColorStop(0, 'rgba(20,16,10,0.42)');
-  g.addColorStop(0.6, 'rgba(20,16,10,0.22)');
-  g.addColorStop(1, 'rgba(20,16,10,0)');
-  cx.fillStyle = g; cx.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(cv);
-}
-
-// The 2D stuffed-puppet Prince: four hand-drawn canvas angles (front / back /
-// left / right) of the real kid — yarn-twist locks, red hoodie, tan backpack —
-// finished with a fibre-stroke pass so the print reads as felt, not pixels.
-function makePrinceAngleTexture(angle) {
-  const W = 512, H = 640;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d');
-  const rng = rngFor(9100 + angle.length * 131 + angle.charCodeAt(0) * 17);
-
-  const SKIN = '#f2d8b2', SKIN_D = '#e8bfa0', HAIR_A = '#2f2318', HAIR_B = '#3d2d20', HAIR_C = '#54402c';
-  const RED = '#b8402f', RED_D = '#9c352a', RED_XD = '#7e2a20';
-  const TAN = '#c8ad84', TAN_D = '#ad9268', STRAP = '#dcc9a5';
-  const PANTS = '#83878d', PANTS_D = '#6e7278', SHOE = '#8a5638', SOLE = '#d9c9a8';
-  const OUT = 'rgba(74,40,24,0.28)';
-
-  function rr(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
+function buildPrincePuppet() {
+  // The real kid: felt-plush boy in a red hoodie with a tan backpack —
+  // chunky twisted yarn locks, matte oval eyes, stitched seams and patches,
+  // built from scores of tiny separate parts over rich felt PBR materials.
+  const skinMaps = makeFeltMaps('#f2d8b2', ['#f2d8b2', '#eed4ae', '#f5dcba']);
+  const hairMapsA = makeFeltMaps('#3d2d20', ['#3d2d20', '#463527', '#35271a']);
+  const hairMapsB = makeFeltMaps('#4a382a', ['#4a382a', '#53402f', '#42311f']);
+  const hairMapsC = makeFeltMaps('#2f2318', ['#2f2318', '#382a1e', '#2a1e13']);
+  const hoodieMaps = makeFeltMaps('#b8402f', ['#b8402f', '#c24836', '#ad3a2a']);
+  const hoodieDarkMaps = makeFeltMaps('#9c352a', ['#9c352a', '#a53a2f', '#933126']);
+  const creamMaps = makeFeltMaps('#eadfc6', ['#eadfc6', '#e2d5ba', '#f0e5cc']);
+  const tanMaps = makeFeltMaps('#c8ad84', ['#c8ad84', '#d0b78e', '#bfa67d']);
+  const tanDarkMaps = makeFeltMaps('#ad9268', ['#ad9268', '#b5986f', '#a3895f']);
+  const strapMaps = makeFeltMaps('#dcc9a5', ['#dcc9a5', '#e2d0ac', '#d4bf98']);
+  const pantsMaps = makeFeltMaps('#83878d', ['#83878d', '#8b8f95', '#7b7f85']);
+  const pantsDarkMaps = makeFeltMaps('#6e7278', ['#6e7278', '#75797f', '#666a70']);
+  const shoeMaps = makeFeltMaps('#8a5638', ['#8a5638', '#91603e', '#7f4f33']);
+  const cheekMaps = makeFeltMaps('#f09a84', ['#f09a84', '#f2a08a', '#ea937c']);
+  const goldMaps = makeFeltMaps('#d9a441', ['#d9a441', '#e2ae4e', '#d29e3c']);
+  const greenPatchMaps = makeFeltMaps('#7d9a5e', ['#7d9a5e', '#86a466', '#74915a']);
+  for (const maps of [skinMaps, hairMapsA, hairMapsB, hairMapsC, hoodieMaps, hoodieDarkMaps, creamMaps, tanMaps, tanDarkMaps, strapMaps, pantsMaps, pantsDarkMaps, shoeMaps, cheekMaps, goldMaps, greenPatchMaps]) {
+    for (const t of [maps.map, maps.normalMap, maps.roughnessMap]) t.repeat.set(2, 2);
   }
-  const ell = (x, y, rx, ry) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
-  const circ = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
-  function fillStroke(col, outline = OUT, lw = 3) {
-    ctx.fillStyle = col; ctx.fill();
-    if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = lw; ctx.stroke(); }
-  }
-  function lockStroke(x1, y1, cx2, cy2, x3, y3, w, col) {
-    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx2, cy2, x3, y3); ctx.stroke();
-  }
-  function thickLine(x1, y1, x2, y2, w, col) {
-    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  }
-  function cheekBlush(x, y, r) {
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(240,138,114,0.55)');
-    g.addColorStop(1, 'rgba(240,138,114,0)');
-    ctx.fillStyle = g;
-    circ(x, y, r); ctx.fill();
-  }
-  function drawPantsAndShoes(front) {
-    // shoes (viewer left / right), cream soles
-    for (const sx of [182, 266]) {
-      rr(sx, 566, 64, 44, 16); fillStroke(SHOE);
-      ctx.fillStyle = SOLE; ctx.fillRect(sx + 3, 598, 58, 11);
-    }
-    // grey pants legs + ribbed cuffs
-    for (const sx of [188, 266]) {
-      rr(sx, 438, 58, 142, 16); fillStroke(PANTS);
-      rr(sx, 546, 58, 30, 10); fillStroke(PANTS_D, null);
-    }
-    if (front) { // stitched green mended patch on the viewer-right thigh
-      rr(284, 462, 34, 40, 6); fillStroke('#7d9a5e', null);
-      ctx.strokeStyle = '#f3e5c2'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
-      rr(288, 466, 26, 32, 4); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-  }
-  function drawTorso() {
-    ctx.beginPath();
-    ctx.moveTo(152, 470);
-    ctx.quadraticCurveTo(144, 340, 156, 282);
-    ctx.quadraticCurveTo(168, 244, 212, 238);
-    ctx.quadraticCurveTo(256, 252, 300, 238);
-    ctx.quadraticCurveTo(344, 244, 356, 282);
-    ctx.quadraticCurveTo(368, 340, 360, 470);
-    ctx.closePath();
-    fillStroke(RED, OUT, 4);
-    // hem band (clipped to the torso)
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = RED_D; ctx.fillRect(140, 430, 232, 42);
-    ctx.restore();
-  }
-  function drawArmsAndHands() {
-    for (const sgn of [-1, 1]) {
-      const shX = 256 + 98 * sgn, hdX = 256 + 106 * sgn;
-      thickLine(shX, 298, hdX, 448, 52, RED);        // sleeve
-      thickLine(hdX, 448, hdX + 2 * sgn, 466, 54, RED_D); // cuff
-      circ(hdX + 2 * sgn, 482, 24); fillStroke(SKIN);     // mitten hand
-      circ(hdX - 12 * sgn, 470, 10); fillStroke(SKIN, null); // thumb
-    }
-  }
-  function drawSword() {
-    // toy sword gripped in the viewer-left hand, blade up and forward
-    thickLine(150, 484, 140, 444, 13, SHOE);            // grip
-    thickLine(152, 492, 154, 500, 12, '#4a3b2e');       // pommel stub
-    thickLine(120, 440, 162, 432, 10, SHOE);            // guard
-    thickLine(138, 436, 108, 358, 18, '#d8b088');       // blade
-    thickLine(112, 374, 104, 352, 9, '#d8b088');        // tip
-    thickLine(134, 430, 112, 366, 4, 'rgba(110,70,30,0.55)'); // fuller
-  }
-
-  if (angle === 'front' || angle === 'back') {
-    drawPantsAndShoes(angle === 'front');
-    rr(238, 212, 36, 46, 10); fillStroke(SKIN, null); // neck
-    drawTorso();
-    if (angle === 'front') {
-      // kangaroo pocket + slant openings + stitch dashes
-      rr(198, 350, 116, 88, 16); fillStroke(RED_D, null);
-      thickLine(210, 372, 232, 390, 8, RED_XD);
-      thickLine(302, 372, 280, 390, 8, RED_XD);
-      ctx.strokeStyle = '#f3e5c2'; ctx.lineWidth = 4; ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.moveTo(212, 362); ctx.lineTo(300, 362); ctx.stroke();
-      ctx.setLineDash([]);
-      // drawstrings with ball ends
-      for (const sx of [240, 272]) {
-        circ(sx, 250, 4); fillStroke('#4a3b2e', null);
-        thickLine(sx, 252, sx + (sx < 256 ? -3 : 3), 316, 9, '#eadfc6');
-        circ(sx + (sx < 256 ? -3 : 3), 324, 9); fillStroke('#eadfc6', null);
-      }
-      // mustard chest patch, stitched (viewer-left chest)
-      rr(172, 262, 44, 38, 6); fillStroke('#d9a441', null);
-      ctx.strokeStyle = '#fff3d0'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
-      rr(177, 267, 34, 28, 4); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    // tan backpack straps over the shoulders
-    for (const sx of [160, 322]) {
-      rr(sx, 244, 30, 172, 12); fillStroke(STRAP);
-      rr(sx + 7, 348, 16, 20, 4); fillStroke('#8a6f4d', null); // buckle
-    }
-    if (angle === 'back') {
-      // the pack itself (front pocket panel faces us), lid, handle, studs
-      rr(178, 296, 156, 184, 24); fillStroke(TAN, OUT, 4);
-      ctx.fillStyle = TAN_D; ctx.fillRect(178, 296, 156, 50);
-      ctx.strokeStyle = 'rgba(120,90,50,0.5)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(182, 348); ctx.lineTo(330, 348); ctx.stroke();
-      rr(208, 382, 96, 86, 14); fillStroke(TAN_D);
-      rr(208, 382, 96, 24, 12); fillStroke(TAN, null);
-      circ(256, 416, 8); fillStroke(SHOE, null);
-      for (const sx of [158, 328]) { rr(sx, 390, 26, 68, 10); fillStroke(TAN_D); }
-      ctx.strokeStyle = TAN_D; ctx.lineWidth = 12; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(256, 296, 28, Math.PI, 0); ctx.stroke();
-      for (const sx of [210, 302]) for (const sy of [462]) { circ(sx, sy, 6); fillStroke('#6b543a', null); }
-    }
-    drawArmsAndHands();
-    if (angle === 'front') drawSword();
-    // ears, then head
-    for (const sx of [134, 378]) {
-      circ(sx, 198, 30); fillStroke(SKIN);
-      ctx.strokeStyle = 'rgba(180,110,70,0.5)'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(sx, 198, 17, 0.6, 5.2); ctx.stroke();
-    }
-    if (angle === 'front') {
-      ell(256, 178, 124, 112); fillStroke(SKIN, OUT, 4);
-      cheekBlush(186, 242, 30); cheekBlush(326, 242, 30);
-      // matte oval eyes + soft highlights
-      for (const sx of [212, 300]) {
-        ell(sx, 214, 16, 23); fillStroke('#241a16', null);
-        circ(sx + 5, 205, 3.5); ctx.fillStyle = 'rgba(255,250,240,0.8)'; ctx.fill();
-      }
-      // brows
-      ctx.strokeStyle = '#4a382a'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-      for (const sx of [212, 300]) {
-        ctx.beginPath(); ctx.moveTo(sx - 18, 184);
-        ctx.quadraticCurveTo(sx, 174, sx + 18, 182); ctx.stroke();
-      }
-      ell(256, 246, 11, 8); fillStroke('#e8b184', null); // nose
-      ctx.strokeStyle = '#7c4238'; ctx.lineWidth = 5;    // stitched smile
-      ctx.beginPath(); ctx.arc(256, 260, 17, Math.PI * 0.25, Math.PI * 0.75); ctx.stroke();
-      thickLine(240, 268, 243, 276, 4, '#7c4238');
-      thickLine(272, 268, 269, 276, 4, '#7c4238');
-      // hair: base mass with a high hairline, fringe + side locks over it
-      ctx.beginPath();
-      ctx.moveTo(122, 214);
-      ctx.quadraticCurveTo(128, 60, 256, 44);
-      ctx.quadraticCurveTo(384, 60, 390, 214);
-      ctx.quadraticCurveTo(330, 148, 256, 140);
-      ctx.quadraticCurveTo(182, 148, 122, 214);
-      ctx.closePath();
-      fillStroke(HAIR_B, OUT, 4);
-      const fringe = [[168, 116, 166], [198, 92, 150], [226, 76, 158], [256, 68, 148], [286, 76, 160], [314, 92, 152], [344, 116, 168]];
-      fringe.forEach(([fx, fy, ty], fi) => {
-        lockStroke(fx, fy, fx + (rng() - 0.5) * 14, ty - 42, fx + (rng() - 0.5) * 18, ty, 24 - (fi % 3) * 3, fi % 2 ? HAIR_A : HAIR_B);
-      });
-      for (const sgn of [-1, 1]) { // side locks framing the face, past the ears
-        lockStroke(256 + 124 * sgn, 150, 256 + 138 * sgn, 220, 256 + 126 * sgn, 288, 30, HAIR_A);
-        lockStroke(256 + 108 * sgn, 128, 256 + 122 * sgn, 196, 256 + 112 * sgn, 258, 24, HAIR_B);
-      }
-      lockStroke(236, 66, 250, 96, 268, 128, 7, HAIR_C); // stray highlights
-      lockStroke(300, 84, 308, 112, 316, 140, 6, HAIR_C);
-    } else {
-      // back of the head: full hair mass with long locks
-      rr(238, 214, 36, 52, 10); fillStroke(SKIN, null);
-      ell(256, 172, 132, 122); fillStroke(HAIR_B, OUT, 4);
-      for (let i = 0; i < 9; i++) {
-        const lx = 158 + i * 24 + (rng() - 0.5) * 8;
-        lockStroke(lx, 92 + (rng() * 30), lx + (rng() - 0.5) * 22, 190, lx + (rng() - 0.5) * 16, 258 + rng() * 34, 22, i % 2 ? HAIR_A : HAIR_C);
-      }
-      lockStroke(256, 286, 256, 300, 256, 312, 20, HAIR_A); // centre lock over the hood line
-      // hood lump resting at the neck, over the pack top
-      ell(256, 272, 64, 32); fillStroke(RED_D, OUT, 3);
-      ctx.strokeStyle = RED_XD; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(256, 258, 40, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    }
-  } else {
-    // ---- side profile (drawn facing right; 'left' is mirrored below) ----
-    if (angle === 'left') { ctx.translate(W, 0); ctx.scale(-1, 1); }
-    // far arm (behind the body, darker)
-    thickLine(238, 306, 226, 446, 46, RED_D);
-    circ(228, 460, 21); fillStroke('#e8c39c', null);
-    // legs: back leg then (slightly forward) front leg, profiles pointing right
-    rr(230, 442, 54, 132, 14); fillStroke('#7d8187');
-    rr(282, 442, 56, 132, 14); fillStroke(PANTS);
-    rr(230, 544, 54, 30, 10); fillStroke(PANTS_D, null);
-    rr(282, 544, 56, 30, 10); fillStroke(PANTS_D, null);
-    rr(296, 468, 30, 36, 6); fillStroke('#7d9a5e', null); // thigh patch
-    // shoes in profile, toes right; front foot stepped forward
-    for (const [sx2, w2] of [[226, 88], [278, 96]]) {
-      rr(sx2, 566, w2, 44, 16); fillStroke(SHOE);
-      ctx.fillStyle = SOLE; ctx.fillRect(sx2 + 3, 598, w2 - 6, 11);
-    }
-    // backpack bulge behind the back
-    rr(156, 306, 76, 170, 26); fillStroke(TAN);
-    ctx.fillStyle = TAN_D; ctx.fillRect(156, 306, 76, 40);
-    // neck + torso profile
-    rr(250, 220, 36, 52, 10); fillStroke(SKIN, null);
-    ctx.beginPath();
-    ctx.moveTo(300, 258);
-    ctx.quadraticCurveTo(334, 320, 330, 400);
-    ctx.quadraticCurveTo(328, 444, 322, 468);
-    ctx.lineTo(228, 468);
-    ctx.quadraticCurveTo(210, 380, 218, 308);
-    ctx.quadraticCurveTo(224, 268, 252, 256);
-    ctx.quadraticCurveTo(278, 250, 300, 258);
-    ctx.closePath();
-    fillStroke(RED, OUT, 4);
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = RED_D; ctx.fillRect(204, 430, 132, 40);
-    ctx.fillStyle = 'rgba(110,25,15,0.20)'; ctx.fillRect(204, 250, 34, 220); // back shade
-    ctx.restore();
-    // hood lump at the back of the neck
-    ell(224, 264, 40, 30); fillStroke(RED_D, OUT, 3);
-    // shoulder strap crossing the chest
-    thickLine(264, 274, 318, 352, 24, STRAP);
-    rr(304, 336, 22, 26, 5); fillStroke('#8a6f4d', null);
-    // near arm hanging at the side
-    thickLine(274, 304, 292, 446, 50, RED);
-    thickLine(292, 446, 294, 464, 52, RED_D);
-    circ(296, 478, 23); fillStroke(SKIN);
-    circ(312, 468, 10); fillStroke(SKIN, null); // thumb bump (front)
-    // head profile
-    ell(258, 172, 104, 112); fillStroke(SKIN, OUT, 4);
-    circ(240, 204, 27); fillStroke(SKIN); // ear over the hair edge
-    ctx.strokeStyle = 'rgba(180,110,70,0.5)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(240, 204, 15, 0.6, 5.2); ctx.stroke();
-    // hair mass: outer contour + inner hairline sweeping back-down
-    ctx.beginPath();
-    ctx.moveTo(348, 128);
-    ctx.quadraticCurveTo(300, 56, 236, 48);
-    ctx.quadraticCurveTo(160, 58, 152, 172);
-    ctx.quadraticCurveTo(148, 252, 174, 306);
-    ctx.quadraticCurveTo(216, 236, 262, 184);
-    ctx.quadraticCurveTo(306, 148, 348, 128);
-    ctx.closePath();
-    fillStroke(HAIR_B, OUT, 4);
-    // face (drawn over skin below the hairline)
-    ell(312, 208, 13, 21); fillStroke('#241a16', null);
-    circ(316, 200, 3); ctx.fillStyle = 'rgba(255,250,240,0.8)'; ctx.fill();
-    ctx.strokeStyle = '#4a382a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(296, 182);
-    ctx.quadraticCurveTo(312, 174, 328, 180); ctx.stroke();
-    ell(344, 238, 15, 11); fillStroke('#e8b184', null); // nose bump at the profile edge
-    cheekBlush(302, 244, 26);
-    ctx.strokeStyle = '#7c4238'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(330, 258, 10, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke();
-    // fringe locks over the forehead + back locks down the neck side
-    lockStroke(340, 128, 354, 158, 350, 188, 22, HAIR_A);
-    lockStroke(318, 108, 336, 142, 334, 172, 20, HAIR_B);
-    lockStroke(292, 92, 306, 128, 304, 156, 18, HAIR_A);
-    lockStroke(176, 210, 168, 262, 180, 302, 24, HAIR_B);
-    lockStroke(196, 190, 188, 246, 198, 284, 20, HAIR_A);
-    lockStroke(240, 70, 252, 104, 262, 134, 6, HAIR_C);
-    if (angle === 'left') ctx.setTransform(1, 0, 0, 1, 0, 0);
-  }
-
-  // felt fibre pass: hundreds of short strokes, kept inside the silhouette
-  ctx.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 900; i++) {
-    const x = rng() * W, y = rng() * H;
-    const a = rng() * Math.PI * 2, len = 4 + rng() * 11;
-    ctx.strokeStyle = rng() > 0.5 ? 'rgba(255,244,220,0.07)' : 'rgba(40,22,14,0.07)';
-    ctx.lineWidth = 1 + rng() * 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
-    ctx.stroke();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function buildPrinceSprite() {
-  const group = new THREE.Group();
-  const tex = {
-    front: makePrinceAngleTexture('front'),
-    back: makePrinceAngleTexture('back'),
-    right: makePrinceAngleTexture('right'),
-    left: makePrinceAngleTexture('left')
-  };
-  const mat = new THREE.MeshLambertMaterial({
-    map: tex.front, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide
+  const feltMat = (maps, tint = 0xffffff, sheenCol = 0xffe8c8, sheenAmt = 0.4) => new THREE.MeshPhysicalMaterial({
+    map: maps.map, normalMap: maps.normalMap, roughnessMap: maps.roughnessMap,
+    roughness: 1, color: tint, sheen: sheenAmt, sheenRoughness: 0.75,
+    sheenColor: new THREE.Color(sheenCol), envMapIntensity: 0.35
   });
-  // cylindrical billboard: the paper puppet always faces the camera;
-  // the drawn angle swaps as the Prince turns relative to the view
-  const billboard = new THREE.Group();
-  group.add(billboard);
-  const pivot = new THREE.Group();
-  billboard.add(pivot);
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.94), mat);
-  plane.position.y = 1.47;
-  pivot.add(plane);
-  // soft felt contact shadow on the ground (sprite casts no shadow-map shadow)
-  const blob = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.7, 1.7),
-    new THREE.MeshBasicMaterial({ map: makePrinceBlobTexture(), transparent: true, depthWrite: false }));
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.02;
-  blob.renderOrder = 1;
-  group.add(blob);
-  return { group, billboard, pivot, mat, tex, angle: 'front' };
+  function strandMatOf(maps) {
+    const cm = {
+      map: maps.map.clone(), normalMap: maps.normalMap.clone(), roughnessMap: maps.roughnessMap.clone()
+    };
+    for (const t of [cm.map, cm.normalMap, cm.roughnessMap]) { t.repeat.set(8, 2); t.needsUpdate = true; }
+    return new THREE.MeshPhysicalMaterial({
+      ...cm, roughness: 1, sheen: 0.3, sheenRoughness: 0.85,
+      sheenColor: new THREE.Color(0xa88a68), envMapIntensity: 0.3
+    });
+  }
+  const skinMat = feltMat(skinMaps, 0xffffff, 0xffd9b0, 0.3);
+  const skinShadowMat = feltMat(skinMaps, 0xecc3a4, 0xffd0a8, 0.25);
+  const hairMatsArr = [strandMatOf(hairMapsA), strandMatOf(hairMapsB), strandMatOf(hairMapsC)];
+  const hairCapMat = feltMat(hairMapsB, 0xffffff, 0xa88a68, 0.25);
+  const hoodieMat = feltMat(hoodieMaps, 0xffffff, 0xffc0b0, 0.45);
+  const hoodieDarkMat = feltMat(hoodieDarkMaps, 0xffffff, 0xffb8a8, 0.4);
+  hoodieDarkMat.side = THREE.DoubleSide;
+  const creamMat = feltMat(creamMaps, 0xffffff, 0xfff2d8, 0.3);
+  const tanMat = feltMat(tanMaps, 0xffffff, 0xffe8c0, 0.3);
+  const tanDarkMat = feltMat(tanDarkMaps, 0xffffff, 0xf0d8b0, 0.3);
+  const strapMat = feltMat(strapMaps, 0xffffff, 0xfff0d0, 0.3);
+  const pantsMat = feltMat(pantsMaps, 0xffffff, 0xd8d8d8, 0.3);
+  const pantsDarkMat = feltMat(pantsDarkMaps, 0xffffff, 0xd0d0d0, 0.3);
+  const shoeMat = feltMat(shoeMaps, 0xffffff, 0xd8b088, 0.3);
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.9 });
+  const patchGreenMat = feltMat(greenPatchMaps, 0xffffff, 0xd8e8b8, 0.3);
+  const patchGoldMat = feltMat(goldMaps, 0xffffff, 0xffe29a, 0.35);
+  const cheekMat = feltMat(cheekMaps, 0xffffff, 0xffc0b8, 0.2);
+  const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x241a16, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.6, envMapIntensity: 0.5 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x7c4238, roughness: 0.9 });
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xf3e5c2, roughness: 0.9 });
+  const liningDarkMat = new THREE.MeshStandardMaterial({ color: 0x6e2a24, roughness: 1, side: THREE.DoubleSide });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x4a3b2e, roughness: 0.6, metalness: 0.3 });
+  const woodToyMat = new THREE.MeshStandardMaterial({ map: feltBrownMaps.map, color: 0xd8b088, roughness: 0.9 });
+
+  const pm = (geo, mat, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  };
+  const sph = (r, mat, x, y, z, w1 = 20, w2 = 14) => pm(new THREE.SphereGeometry(r, w1, w2), mat, x, y, z);
+  function tubeAlong(points, r, mat, parent, segs = 12) {
+    const curve = new THREE.CatmullRomCurve3(points.map((pt) => new THREE.Vector3(...pt)));
+    const m = pm(new THREE.TubeGeometry(curve, segs, r, 7), mat);
+    parent.add(m);
+    return m;
+  }
+  function strapSeg(a, b, w, t, mat, parent) {
+    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+    const dir = vb.clone().sub(va);
+    const len = dir.length();
+    const m = pm(new THREE.BoxGeometry(w, len, t), mat);
+    m.position.copy(va.clone().add(vb).multiplyScalar(0.5));
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    parent.add(m);
+    return m;
+  }
+  const dash = (parent, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const d = pm(new THREE.BoxGeometry(0.09, 0.04, 0.02), threadMat, x, y, z);
+    d.rotation.set(rx, ry, rz);
+    d.castShadow = false;
+    parent.add(d);
+    return d;
+  };
+
+  const root = new THREE.Group();
+  const torsoG = new THREE.Group();
+  root.add(torsoG);
+
+  // --- Legs: grey pants, ribbed cuffs, laced brown shoes, one mended patch ---
+  function makeLeg(side, isFree) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.3 * side, 0.92, 0);
+    pivot.add(pm(new THREE.CylinderGeometry(0.17, 0.185, 0.5, 12), pantsMat, 0, -0.25, 0)); // thigh
+    pivot.add(sph(0.175, pantsMat, 0, -0.5, 0)); // knee
+    pivot.add(pm(new THREE.CylinderGeometry(0.155, 0.17, 0.38, 12), pantsMat, 0, -0.66, 0)); // shin
+    for (let ci = 0; ci < 3; ci++) { // cuff ribbing
+      const rib = pm(new THREE.TorusGeometry(0.172, 0.03, 6, 14), pantsDarkMat, 0, -0.72 - ci * 0.06, 0);
+      rib.rotation.x = Math.PI / 2;
+      pivot.add(rib);
+    }
+    // shoe: cream sole, brown upper, toe cap, heel, three lace bars + knot balls
+    pivot.add(pm(new THREE.BoxGeometry(0.36, 0.09, 0.64), soleMat, 0, -0.875, 0.08));
+    const upper = sph(1, shoeMat, 0, -0.76, 0.1);
+    upper.scale.set(0.25, 0.17, 0.42);
+    pivot.add(upper);
+    const toe = sph(1, shoeMat, 0, -0.8, 0.34);
+    toe.scale.set(0.23, 0.13, 0.2);
+    pivot.add(toe);
+    pivot.add(pm(new THREE.BoxGeometry(0.34, 0.16, 0.14), shoeMat, 0, -0.8, -0.2)); // heel
+    for (const [lx, ly, lz, lrx] of [[0, -0.61, 0.26, -0.55], [0, -0.588, 0.14, -0.28], [0, -0.585, 0.03, -0.05]]) {
+      const lace = pm(new THREE.BoxGeometry(0.2, 0.035, 0.055), creamMat, lx, ly, lz);
+      lace.rotation.x = lrx;
+      pivot.add(lace);
+    }
+    pivot.add(sph(0.045, creamMat, -0.09, -0.585, -0.02));
+    pivot.add(sph(0.045, creamMat, 0.09, -0.585, -0.02));
+    if (isFree) { // stitched mended patch on the thigh
+      const patchG = new THREE.Group();
+      patchG.position.set(0.06, -0.27, 0.165);
+      patchG.rotation.x = -0.1;
+      pivot.add(patchG);
+      patchG.add(pm(new THREE.BoxGeometry(0.2, 0.24, 0.035), patchGreenMat));
+      for (const [dx, dy] of [[-0.07, 0.09], [0, 0.1], [0.07, 0.09], [-0.07, -0.09], [0, -0.1], [0.07, -0.09]]) {
+        const stp = pm(new THREE.BoxGeometry(0.07, 0.03, 0.015), threadMat, dx, dy, 0.025);
+        stp.castShadow = false;
+        patchG.add(stp);
+      }
+    }
+    root.add(pivot);
+    return pivot;
+  }
+  const legSword = makeLeg(-1, false);
+  const legFree = makeLeg(1, true);
+
+  // --- Red hoodie torso: lathed base covered in sewn detail parts ---
+  const torsoPts = [[0.58, 0.9], [0.7, 1.0], [0.72, 1.22], [0.68, 1.52], [0.61, 1.8], [0.5, 2.04], [0.3, 2.2]]
+    .map(([tx, ty]) => new THREE.Vector2(tx, ty));
+  torsoG.add(pm(new THREE.LatheGeometry(torsoPts, 24), hoodieMat));
+  for (const [hy, hr] of [[0.97, 0.705], [1.05, 0.715], [1.13, 0.718]]) { // hem ribbing
+    const hem = pm(new THREE.TorusGeometry(hr, 0.05, 8, 22), hoodieDarkMat, 0, hy, 0);
+    hem.rotation.x = Math.PI / 2;
+    torsoG.add(hem);
+  }
+  for (const sx of [-1, 1]) { // side seam piping + shoulder seam rings
+    tubeAlong([[sx * 0.7, 1.1, 0.06], [sx * 0.69, 1.45, 0.02], [sx * 0.6, 1.85, -0.06]], 0.028, hoodieDarkMat, torsoG);
+    const ring = pm(new THREE.TorusGeometry(0.24, 0.045, 8, 16), hoodieDarkMat, 0.6 * sx, 2.02, 0);
+    ring.rotation.y = Math.PI / 2;
+    torsoG.add(ring);
+  }
+  // kangaroo pocket: curved panel, stitched top edge, slant openings, rivets
+  const pocket = sph(1, hoodieDarkMat, 0, 1.24, 0.58);
+  pocket.scale.set(0.52, 0.34, 0.2);
+  torsoG.add(pocket);
+  const pocketZ = (x, y) => {
+    const v = 1 - (x / 0.52) ** 2 - ((y - 1.24) / 0.34) ** 2;
+    return 0.58 + 0.2 * Math.sqrt(Math.max(0, v)) + 0.015;
+  };
+  for (let pi2 = -3; pi2 <= 3; pi2++) {
+    const px2 = pi2 * 0.13;
+    dash(torsoG, px2, 1.44, pocketZ(px2, 1.44), -0.45);
+  }
+  for (const sx of [-1, 1]) {
+    const inset = pm(new THREE.BoxGeometry(0.3, 0.09, 0.03), liningDarkMat, 0.4 * sx, 1.38, pocketZ(0.4 * sx, 1.38));
+    inset.rotation.set(-0.15, -0.4 * sx, 0.45 * sx);
+    torsoG.add(inset);
+    const rivet = pm(new THREE.CylinderGeometry(0.038, 0.038, 0.04, 10), darkMetalMat, 0.42 * sx, 1.42, pocketZ(0.42 * sx, 1.42));
+    rivet.rotation.x = Math.PI / 2 - 0.3;
+    torsoG.add(rivet);
+  }
+  // mustard chest patch with stitched border (local-space group)
+  const chestPatchG = new THREE.Group();
+  chestPatchG.position.set(-0.33, 1.7, 0.55);
+  chestPatchG.rotation.set(-0.1, 0.55, 0.06);
+  torsoG.add(chestPatchG);
+  chestPatchG.add(pm(new THREE.BoxGeometry(0.36, 0.3, 0.035), patchGoldMat));
+  for (const [dx, dy, rz] of [[-0.12, 0.11, 0], [0, 0.12, 0], [0.12, 0.11, 0], [-0.12, -0.11, 0], [0, -0.12, 0], [0.12, -0.11, 0], [-0.16, 0, Math.PI / 2], [0.16, 0, Math.PI / 2]]) {
+    const stc = pm(new THREE.BoxGeometry(0.08, 0.032, 0.015), threadMat, dx, dy, 0.026);
+    stc.rotation.z = rz;
+    stc.castShadow = false;
+    chestPatchG.add(stc);
+  }
+  // centre seam stitches above the pocket
+  dash(torsoG, 0, 1.63, 0.675, -0.2);
+  dash(torsoG, 0, 1.78, 0.645, -0.2);
+  dash(torsoG, 0, 1.93, 0.595, -0.2);
+  // drawstrings: eyelets, hanging cords, aglets, ball ends
+  for (const sx of [-1, 1]) {
+    const eyelet = pm(new THREE.TorusGeometry(0.05, 0.02, 6, 12), darkMetalMat, 0.16 * sx, 2.03, 0.5);
+    eyelet.rotation.x = Math.PI / 2 - 0.35;
+    torsoG.add(eyelet);
+    tubeAlong([[0.16 * sx, 2.01, 0.52], [0.2 * sx, 1.82, 0.62], [0.18 * sx, 1.66, 0.62]], 0.04, creamMat, torsoG);
+    const aglet = pm(new THREE.CylinderGeometry(0.042, 0.048, 0.12, 8), creamMat, 0.18 * sx, 1.6, 0.63);
+    aglet.rotation.x = 0.12;
+    torsoG.add(aglet);
+    torsoG.add(sph(0.058, creamMat, 0.18 * sx, 1.52, 0.64));
+  }
+  // hood resting behind the neck: rim, dark lining, three panel lumps
+  const hoodRim = pm(new THREE.TorusGeometry(0.44, 0.14, 8, 20), hoodieDarkMat, 0, 2.24, -0.05);
+  hoodRim.rotation.x = Math.PI / 2 - 0.18;
+  hoodRim.scale.set(1, 0.85, 1);
+  torsoG.add(hoodRim);
+  const lining = pm(new THREE.CircleGeometry(0.3, 18), liningDarkMat, 0, 2.2, -0.32);
+  lining.rotation.x = -Math.PI / 2 + 0.45;
+  torsoG.add(lining);
+  const hoodLump1 = sph(0.55, hoodieDarkMat, 0, 2.1, -0.44);
+  hoodLump1.scale.set(1, 0.7, 0.6);
+  torsoG.add(hoodLump1);
+  const hoodLump2 = sph(0.44, hoodieDarkMat, -0.3, 2.06, -0.46);
+  hoodLump2.scale.set(1, 0.75, 0.55);
+  torsoG.add(hoodLump2);
+  const hoodLump3 = sph(0.42, hoodieDarkMat, 0.32, 2.08, -0.42);
+  hoodLump3.scale.set(1, 0.75, 0.55);
+  torsoG.add(hoodLump3);
+  torsoG.add(pm(new THREE.CylinderGeometry(0.2, 0.24, 0.34, 12), skinMat, 0, 2.3, 0)); // neck
+
+  // --- Tan backpack: body, lid, front pocket + flap, side pockets, handle, studs ---
+  const packG = new THREE.Group();
+  packG.position.set(0, 1.42, -0.85);
+  packG.rotation.x = 0.05;
+  torsoG.add(packG);
+  packG.add(pm(new THREE.BoxGeometry(0.92, 1.02, 0.44), tanMat));
+  packG.add(pm(new THREE.BoxGeometry(0.94, 0.3, 0.46), tanDarkMat, 0, 0.42, 0));
+  packG.add(pm(new THREE.BoxGeometry(0.58, 0.62, 0.14), tanDarkMat, 0, -0.1, -0.27));
+  packG.add(pm(new THREE.BoxGeometry(0.6, 0.22, 0.16), tanMat, 0, 0.2, -0.28));
+  packG.add(sph(0.06, shoeMat, 0, 0.14, -0.37)); // pocket button
+  for (const sx of [-1, 1]) {
+    packG.add(pm(new THREE.BoxGeometry(0.16, 0.42, 0.36), tanDarkMat, 0.52 * sx, -0.22, 0)); // side pockets
+  }
+  packG.add(pm(new THREE.TorusGeometry(0.15, 0.035, 6, 14, Math.PI), tanDarkMat, 0, 0.57, 0)); // handle
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    packG.add(sph(0.05, darkMetalMat, 0.36 * sx, -0.53, 0.14 * sz)); // bottom studs
+  }
+  // wide shoulder straps (segmented boxes over the shoulders) + buckles + tips
+  for (const sx of [-1, 1]) {
+    strapSeg([0.3 * sx, 1.98, -0.58], [0.34 * sx, 2.16, -0.02], 0.17, 0.05, strapMat, torsoG);
+    strapSeg([0.34 * sx, 2.16, -0.02], [0.4 * sx, 1.82, 0.46], 0.17, 0.05, strapMat, torsoG);
+    const buckle2 = pm(new THREE.BoxGeometry(0.19, 0.15, 0.06), darkMetalMat, 0.4 * sx, 1.8, 0.5);
+    buckle2.rotation.x = -0.12;
+    torsoG.add(buckle2);
+    const strapTip = pm(new THREE.BoxGeometry(0.15, 0.24, 0.04), strapMat, 0.4 * sx, 1.62, 0.54);
+    strapTip.rotation.x = 0.18;
+    torsoG.add(strapTip);
+  }
+
+  // --- Arms: seamed sleeves, elbow patches, ribbed cuffs, stitched mittens ---
+  function makeArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.62 * side, 2.04, 0);
+    pivot.add(sph(0.23, hoodieMat, 0, -0.02, 0)); // shoulder ball
+    pivot.add(pm(new THREE.CylinderGeometry(0.17, 0.2, 0.55, 12), hoodieMat, 0, -0.3, 0)); // upper sleeve
+    const seam = pm(new THREE.TorusGeometry(0.19, 0.035, 6, 14), hoodieDarkMat, 0, -0.13, 0);
+    seam.rotation.x = Math.PI / 2;
+    pivot.add(seam);
+    pivot.add(sph(0.165, hoodieMat, 0, -0.58, 0)); // elbow
+    const elbowPatch = sph(1, hoodieDarkMat, 0, -0.58, -0.13);
+    elbowPatch.scale.set(0.17, 0.2, 0.09);
+    pivot.add(elbowPatch);
+    pivot.add(pm(new THREE.CylinderGeometry(0.15, 0.165, 0.45, 12), hoodieMat, 0, -0.82, 0)); // forearm
+    for (let ci = 0; ci < 3; ci++) { // cuff ribbing
+      const rib = pm(new THREE.TorusGeometry(0.165, 0.032, 6, 14), hoodieDarkMat, 0, -0.98 - ci * 0.06, 0);
+      rib.rotation.x = Math.PI / 2;
+      pivot.add(rib);
+    }
+    const hand = sph(0.19, skinMat, 0, -1.24, 0.02); // mitten hand
+    hand.scale.set(1, 1.15, 1);
+    pivot.add(hand);
+    pivot.add(sph(0.085, skinMat, -0.13 * side, -1.18, 0.1)); // thumb
+    const palmStitch = pm(new THREE.BoxGeometry(0.14, 0.035, 0.02), threadMat, 0, -1.16, 0.2);
+    palmStitch.rotation.x = -0.35;
+    pivot.add(palmStitch);
+    pivot.rotation.z = 0.14 * side;
+    torsoG.add(pivot);
+    return pivot;
+  }
+  const armFree = makeArm(1);
+  const armSword = makeArm(-1);
+
+  // --- Wooden toy sword carried blade-UP in the sword hand ---
+  const sword = new THREE.Group();
+  sword.add(pm(new THREE.CylinderGeometry(0.055, 0.06, 0.36, 8), shoeMat, 0, 0.12, 0)); // grip
+  for (let gi = 0; gi < 3; gi++) { // grip wraps
+    const wrap = pm(new THREE.TorusGeometry(0.07, 0.02, 6, 10), threadMat, 0, 0.0 + gi * 0.11, 0);
+    wrap.rotation.x = Math.PI / 2;
+    sword.add(wrap);
+  }
+  sword.add(pm(new THREE.BoxGeometry(0.4, 0.08, 0.13), shoeMat, 0, 0.32, 0)); // guard
+  const blade = pm(new THREE.CylinderGeometry(0.015, 0.1, 0.85, 4), woodToyMat, 0, 0.78, 0);
+  blade.scale.set(1, 1, 0.38);
+  blade.rotation.y = Math.PI / 4;
+  sword.add(blade);
+  sword.add(pm(new THREE.BoxGeometry(0.028, 0.62, 0.018), liningDarkMat, 0, 0.72, 0.032)); // fuller line
+  sword.add(pm(new THREE.SphereGeometry(0.1, 10, 8), darkMetalMat, 0, -0.09, 0)); // pommel
+  sword.position.set(0, -1.26, 0.1);
+  sword.rotation.x = 0.15; // blade tips slightly forward — carried up, never poked at the ground
+  armSword.add(sword);
+
+  // --- Head: big plush sphere, round ears, ~24 individual yarn-twist locks ---
+  const headG = new THREE.Group();
+  headG.position.set(0, 2.98, 0);
+  torsoG.add(headG);
+  const head = sph(0.85, skinMat, 0, 0, 0);
+  head.scale.set(1, 0.92, 0.9);
+  headG.add(head);
+  for (const sx of [-1, 1]) {
+    const ear = sph(0.3, skinMat, 0.82 * sx, -0.05, 0);
+    ear.scale.set(0.45, 1, 0.9);
+    headG.add(ear);
+    const innerEar = sph(0.17, cheekMat, 0.93 * sx, -0.03, 0.1);
+    innerEar.scale.set(0.3, 0.8, 0.7);
+    innerEar.rotation.y = -0.4 * sx;
+    headG.add(innerEar);
+  }
+  // hair under-cap fills the gaps between locks
+  const hairCap = pm(new THREE.SphereGeometry(0.9, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairCapMat, 0, 0.08, -0.08);
+  hairCap.scale.set(1.02, 0.95, 0.98);
+  hairCap.rotation.x = -0.62;
+  headG.add(hairCap);
+  // fat twisted locks ringing the head: fringe ends high, back hangs longest
+  function hairLock(points, r, mat) {
+    const curve = new THREE.CatmullRomCurve3(points.map((pt) => new THREE.Vector3(...pt)));
+    headG.add(pm(new THREE.TubeGeometry(curve, 12, r, 7), mat));
+  }
+  const hairRng = rngFor(4242);
+  const strandDefs = [];
+  for (let i = 0; i < 7; i++) strandDefs.push([-51 + i * 17, 0.36 + hairRng() * 0.14]); // fringe
+  for (const sgn of [-1, 1]) for (let i = 0; i < 4; i++) strandDefs.push([sgn * (62 + i * 16), -0.16 - hairRng() * 0.2]); // sides
+  for (let i = 0; i < 7; i++) strandDefs.push([116 + i * 16, -0.36 - hairRng() * 0.14]); // back
+  for (const [azDeg, endY] of strandDefs) {
+    const az = azDeg * Math.PI / 180;
+    const S = (a) => Math.sin(a), C = (a) => Math.cos(a);
+    const rOut = 0.93 + hairRng() * 0.07;
+    hairLock([
+      [0.36 * S(az), 0.82, 0.36 * C(az)],
+      [0.82 * S(az - 0.15), 0.58, 0.82 * C(az - 0.15)],
+      [rOut * S(az + 0.18), endY + 0.28, rOut * C(az + 0.18)],
+      [rOut * 0.94 * S(az + 0.34), endY, rOut * 0.94 * C(az + 0.34)]
+    ], 0.145 + hairRng() * 0.055, hairMatsArr[Math.floor(hairRng() * 3) % 3]);
+  }
+  // two cowlicks flicking up at the front
+  hairLock([[0.12, 0.85, 0.32], [0.3, 1.04, 0.44], [0.16, 1.1, 0.56]], 0.11, hairMatsArr[1]);
+  hairLock([[-0.2, 0.82, 0.28], [-0.38, 0.98, 0.38], [-0.3, 1.04, 0.5]], 0.1, hairMatsArr[0]);
+  // face: plain matte oval eyes (clay-like, per the reference), yarn brows,
+  // tiny nose, rosy cheeks, small stitched smile with corner ticks
+  for (const sx of [-1, 1]) {
+    const eye = sph(1, eyeMat, 0.33 * sx, -0.02, 0.69);
+    eye.scale.set(0.155, 0.205, 0.075);
+    eye.rotation.y = -0.3 * sx;
+    headG.add(eye);
+  }
+  for (const sx of [-1, 1]) {
+    tubeAlong([[0.17 * sx, 0.23, 0.7], [0.33 * sx, 0.27, 0.68], [0.48 * sx, 0.23, 0.63]], 0.035, hairCapMat, headG, 8);
+  }
+  const nose = sph(0.075, skinShadowMat, 0, -0.13, 0.74);
+  nose.scale.set(1, 0.8, 0.7);
+  headG.add(nose);
+  for (const sx of [-1, 1]) {
+    const cheek = sph(0.21, cheekMat, 0.47 * sx, -0.17, 0.5);
+    cheek.scale.set(1, 0.8, 0.32);
+    cheek.rotation.y = -0.55 * sx;
+    headG.add(cheek);
+  }
+  const mouth = pm(new THREE.TorusGeometry(0.13, 0.028, 6, 14, 2.0), mouthMat, 0.02, -0.22, 0.74);
+  mouth.rotation.z = -Math.PI / 2 - 1.0;
+  mouth.rotation.x = 0.15;
+  mouth.scale.setScalar(0.9);
+  headG.add(mouth);
+  for (const sx of [-1, 1]) {
+    const tick = pm(new THREE.BoxGeometry(0.045, 0.085, 0.02), mouthMat, 0.14 * sx, -0.24, 0.72);
+    tick.rotation.z = -0.3 * sx;
+    tick.rotation.y = -0.35 * sx;
+    headG.add(tick);
+  }
+
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: root, torsoG, headG, armFree, armSword, legFree, legSword, packG };
 }
 
-const princeRig = buildPrinceSprite();
+const princeRig = buildPrincePuppet();
 const prince = princeRig.group;
 prince.position.set(4.2, 0.62, 12); // on the winding path, foreground of the opening shot
 p1.add(prince);
@@ -3579,49 +3624,38 @@ function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 // 3D puppet walk cycle: yaw-yoked body, swinging plush limbs, breathing idle
 let walkPhase = 0;
 let swingAmt = 0;
-let spritePrevFacing = 0;
-let spriteLean = 0;
-function updatePrinceSprite(dt, isMoving, t) {
+function updatePrince3D(dt, isMoving, t) {
   swingAmt += ((isMoving ? 1 : 0) - swingAmt) * Math.min(1, dt * 5);
   // stride cadence scaled by how fully he's walking (ramp without skating)
   walkPhase += dt * 15 * (0.35 + 0.65 * swingAmt) * (isMoving ? 1 : 0);
-
-  // cylindrical billboard: the paper puppet always faces the camera
-  princeRig.billboard.rotation.y = Math.atan2(
-    camera.position.x - prince.position.x, camera.position.z - prince.position.z);
-
-  // pick the drawn angle from facing-vs-camera (hysteresis avoids flicker
-  // on the diagonals)
-  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
-  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
-  const fx = Math.sin(princeFacing), fz = Math.cos(princeFacing);
-  const dotF = fx * fwdX + fz * fwdZ;
-  const dotR = fx * rightX + fz * rightZ;
-  let desired = princeRig.angle;
-  if (dotF > 0.5) desired = 'back';
-  else if (dotF < -0.5) desired = 'front';
-  else if (Math.abs(dotF) < 0.35) desired = dotR >= 0 ? 'right' : 'left';
-  if (desired !== princeRig.angle) {
-    princeRig.angle = desired;
-    princeRig.mat.map = princeRig.tex[desired];
-  }
-
-  // paper-puppet turn lean: tips into quick turns, settles back level
-  let dYaw = princeFacing - spritePrevFacing;
+  // smooth shortest-arc turn toward facing
+  let dYaw = princeFacing - prince.rotation.y;
   while (dYaw > Math.PI) dYaw -= Math.PI * 2;
   while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-  spritePrevFacing = princeFacing;
-  const leanTarget = THREE.MathUtils.clamp(-dYaw / Math.max(dt, 0.001) * 0.045, -0.16, 0.16);
-  spriteLean += (leanTarget - spriteLean) * Math.min(1, dt * 7);
+  prince.rotation.y += dYaw * Math.min(1, dt * 8);
 
-  // stride bob peaks as the legs pass; gentle rock + squash; idle breathing
-  const bobWave = (1 + Math.cos(walkPhase * 2)) / 2; // 1 at passing, 0 at plant extremes
-  princeRig.pivot.position.y = bobWave * 0.09 * swingAmt;
-  princeRig.pivot.rotation.z = Math.sin(walkPhase) * 0.05 * swingAmt + spriteLean;
-  princeRig.pivot.rotation.x = 0.035 * swingAmt;
+  const s1 = Math.sin(walkPhase) * swingAmt; // -1..1 stride signal
+  // sword arm carries the toy sword up-forward, swinging only a little;
+  // free arm swings against its leg; legs scissor with a small foot lift
+  princeRig.armSword.rotation.x = -0.3 + s1 * 0.3;
+  princeRig.armFree.rotation.x = -s1 * 0.5;
+  princeRig.legSword.rotation.x = -s1 * 0.55;
+  princeRig.legFree.rotation.x = s1 * 0.55;
+  princeRig.legSword.position.y = 0.92 + Math.max(0, s1) * 0.07;
+  princeRig.legFree.position.y = 0.92 + Math.max(0, -s1) * 0.07;
+
+  // body bob PEAKS as the legs pass (cos double-frequency), lowest at scissor extremes
+  const bobWave = (1 + Math.cos(walkPhase * 2)) / 2; // 1 at passing, 0 at extremes
+  princeRig.torsoG.position.y = (bobWave - 0.5) * 0.09 * swingAmt;
+  princeRig.torsoG.rotation.x = 0.05 * swingAmt + Math.sin(walkPhase * 2) * 0.012 * swingAmt;
+  princeRig.torsoG.rotation.z = Math.sin(walkPhase) * 0.035 * swingAmt;
   const breathe = Math.sin(t * 2.2) * 0.008 * (1 - swingAmt);
-  const squashY = 1 - 0.035 * (1 - bobWave) * swingAmt + breathe;
-  princeRig.pivot.scale.set(1 / Math.sqrt(squashY), squashY, 1);
+  princeRig.torsoG.scale.set(1 + breathe, 1 + breathe * 0.6, 1 + breathe);
+  // head rides the body with a whisper of counter-sway (not its own dance)
+  princeRig.headG.rotation.x = -0.04 * swingAmt + Math.sin(walkPhase * 2 - 0.5) * 0.015 * swingAmt;
+  princeRig.headG.rotation.z = -Math.sin(walkPhase) * 0.02 * swingAmt;
+  // backpack bounces a half-beat behind the stride
+  princeRig.packG.rotation.x = 0.05 + Math.sin(walkPhase * 2 - 0.6) * 0.05 * swingAmt;
 }
 
 function animate() {
@@ -3771,7 +3805,7 @@ function animate() {
       lf.vz *= 0.94;
     }
 
-    updatePrinceSprite(dt, inputX !== 0 || inputZ !== 0, t);
+    updatePrince3D(dt, inputX !== 0 || inputZ !== 0, t);
 
     // Symbol reaction near the giant black-bottomed spoon
     const distSpoon = prince.position.distanceTo(spoonGroup.position);
@@ -3796,7 +3830,7 @@ function animate() {
       setTimeout(() => { stoneShown = false; }, 3500);
     }
 
-    const headPos = new THREE.Vector3(prince.position.x, prince.position.y + 3.7, prince.position.z);
+    const headPos = new THREE.Vector3(prince.position.x, prince.position.y + 4.4, prince.position.z);
     headPos.project(camera);
     symbolBubble.style.left = `${(headPos.x * 0.5 + 0.5) * 100}%`;
     symbolBubble.style.top = `${(-headPos.y * 0.5 + 0.5) * 100}%`;
