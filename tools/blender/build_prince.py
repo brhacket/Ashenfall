@@ -1,192 +1,207 @@
 # Cinderfall — Little Knight Prince (3D) — Blender via MCP.
-# Anatomical child proportions, SHORTENED legs, then SCULPTED: parts sharing
-# a material inside one limb/body region are joined and voxel-remeshed into
-# single smooth clay volumes (no side-by-side primitives). Cloth panels,
-# sword/shield and tiny details stay crisp. Helmet oversized, own jiggle
-# joint. Front = Blender -Y (glTF +Z). NO mouth, NO cheeks.
+# Rebuilt from the user's chibi-knight REFERENCE painting: a huge faceted
+# great helm (~half the figure) with breathing holes, a small round armored
+# body under it, stubby legs, oversized gauntlets, a chunky sword and a
+# heater shield. Body parts are sculpted (joined + voxel-remeshed into single
+# clay volumes per region/material); the helm keeps crisp flat panels.
+# Helmet keeps its own jiggle joint. Front = Blender -Y (glTF +Z).
+# NO mouth, NO cheeks, NO visible face — the helm IS the head.
 import bpy, math, sys
 sys.path.insert(0, '/home/user/Ashenfall/tools/blender')
 from lib_build import *
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 reset()
 B = Builder('Prince')
 
 def F(name, col, amp=0.16, seed=7, cell=5):
     return mat(name, tex=make_image(name + 'Tex', 128, felt_painter(col, amp, cell), seed))
-def P(name, col, seed=7):
-    return mat(name, tex=make_image(name + 'Tex', 128, plank_painter(col), seed))
 
-skin   = F('pr_skin',   (0.95, 0.79, 0.60), 0.08, 101)
-tunic  = F('pr_tunic',  (0.30, 0.46, 0.74), 0.16, 102, cell=2)
-tunicD = F('pr_tunicD', (0.21, 0.35, 0.60), 0.16, 103, cell=2)
-capeM  = F('pr_cape',   (0.64, 0.22, 0.19), 0.18, 104, cell=2)
-pantsM = F('pr_pants',  (0.40, 0.32, 0.24), 0.18, 105, cell=2)
-hairM  = F('pr_hair',   (0.44, 0.31, 0.18), 0.20, 106)
-whiteM = F('pr_white',  (0.93, 0.89, 0.81), 0.10, 108)
-bootM  = P('pr_boot',   (0.45, 0.30, 0.17), 109)
-darkM  = P('pr_dark',   (0.28, 0.19, 0.12), 110)
-woodM  = P('pr_wood',   (0.74, 0.57, 0.34), 111)
-steel  = mat('pr_steel', tex=make_image('pr_steelTex', 128, felt_painter((0.62, 0.65, 0.68), 0.10, 3), 113), rough=0.38, metal=0.9, nstr=0.35)
-steelD = mat('pr_steelD', tex=make_image('pr_steelDTex', 128, felt_painter((0.36, 0.38, 0.41), 0.12, 3), 114), rough=0.52, metal=0.85, nstr=0.35)
-gold   = mat('pr_gold', color=(0.72, 0.52, 0.18), rough=0.35, metal=0.9)
-eyeM   = mat('pr_eye', color=(0.05, 0.04, 0.04), rough=0.3)
-mailM  = F('pr_mail', (0.46, 0.48, 0.51), 0.26, 112, cell=2)
+steel    = mat('pr_steel', tex=make_image('pr_steelTex', 128, felt_painter((0.66, 0.68, 0.70), 0.10, 3), 113), rough=0.48, metal=0.78, nstr=0.30)
+bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 128, felt_painter((0.78, 0.79, 0.80), 0.08, 3), 117), rough=0.42, metal=0.72, nstr=0.25)
+steelMid = F('pr_steelMid', (0.47, 0.49, 0.52), 0.14, 114, cell=3)
+steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 128, felt_painter((0.34, 0.36, 0.39), 0.12, 3), 115), rough=0.55, metal=0.80, nstr=0.30)
+armorDk  = F('pr_armorDk', (0.29, 0.29, 0.32), 0.18, 116, cell=2)   # torso / arms
+armorIn  = F('pr_armorIn', (0.19, 0.19, 0.22), 0.18, 118, cell=2)   # gauntlets / boots
+redM     = F('pr_red', (0.62, 0.20, 0.16), 0.16, 119, cell=2)       # plume / emblem
+holeM    = mat('pr_hole', color=(0.04, 0.04, 0.05), rough=0.95)
+gemM     = mat('pr_gem', color=(0.62, 0.08, 0.04), rough=0.30, emissive=(0.55, 0.05, 0.02), estr=0.5)
 
-def clothify(m, col, w=0.7):
-    bsdf = m.node_tree.nodes['Principled BSDF']
-    for key in ('Sheen Weight', 'Sheen'):
-        if key in bsdf.inputs:
-            bsdf.inputs[key].default_value = w
-            break
-    if 'Sheen Color' in bsdf.inputs:
-        bsdf.inputs['Sheen Color'].default_value = (*col, 1.0)
-    if 'Sheen Roughness' in bsdf.inputs:
-        bsdf.inputs['Sheen Roughness'].default_value = 0.5
-    bsdf.inputs['Roughness'].default_value = 1.0
+# ---- LEGS (tiny stubs, mostly hidden under the torso like the painting) ----
+for sgn, nm in ((-1, 'legL'), (1, 'legR')):
+    HIP = B.empty(nm, (sgn * 0.20, 0, 0.62))
+    B.cyl(nm + '_thigh', (0, 0, -0.13), 0.16, 0.26, armorDk, r2=0.145, verts=14, parent=HIP)
+    KNEE = B.empty(nm + 'Knee', (0, 0, -0.26), rot=(0.05, 0, 0), parent=HIP)
+    B.cyl(nm + '_shin', (0, 0, -0.11), 0.135, 0.22, armorDk, r2=0.12, verts=14, parent=KNEE)
+    B.cyl(nm + '_bootCuff', (0, 0, -0.21), 0.145, 0.10, armorIn, r2=0.135, verts=14, parent=KNEE)
+    B.box(nm + '_boot', (0, -0.09, -0.24), (0.27, 0.44, 0.20), armorIn, bevel=0.06, parent=KNEE)
+    B.box('sole' + nm, (0, -0.08, -0.315), (0.29, 0.47, 0.06), holeM, bevel=0.02, parent=KNEE)
 
-clothify(tunic, (0.45, 0.62, 0.95))
-clothify(tunicD, (0.35, 0.50, 0.85))
-clothify(capeM, (0.88, 0.42, 0.36))
-clothify(pantsM, (0.58, 0.48, 0.38))
+# ---- TORSO: small round armored barrel under the helm ----
+B.ico('chest', (0, 0, 1.10), 0.50, armorDk, scale=(1.02, 0.86, 0.98))
+B.ico('belly', (0, -0.01, 0.80), 0.44, armorDk, scale=(1.04, 0.88, 0.82))
+B.ico('backHump', (0, 0.16, 1.12), 0.36, armorDk, scale=(1.0, 0.8, 0.9))
+B.ico('bandSkirt', (0, 0, 0.70), 0.47, steelD, scale=(1.03, 0.88, 0.42))
+B.ico('chestPlate', (0, -0.415, 1.08), 0.34, steelD, scale=(1.05, 0.28, 1.25))
+B.box('chestStrip', (0, -0.50, 1.05), (0.07, 0.05, 0.55), steelMid, bevel=0.02)
 
-def cloth_panel(name, top_center, width, length, tilt, wave_amp=0.04, matl=None):
-    cols, rows = 10, 7
-    tc = Vector(top_center)
-    verts, uvs = [], []
-    for r in range(rows + 1):
-        t = r / rows
-        for c in range(cols + 1):
-            u = c / cols
-            x = tc.x + (u - 0.5) * width * (1 + 0.15 * t)
-            fold = math.sin(u * math.pi * 5 + t * 2.2) * wave_amp * t
-            y = tc.y + math.sin(tilt) * t * length + fold
-            z = tc.z - math.cos(tilt) * t * length + math.sin(u * math.pi * 5 + 1.3) * wave_amp * 0.6 * t
-            if r == rows:
-                z += math.sin(u * math.pi * 6) * 0.04
-            verts.append((x, y, z)); uvs.append((u, 1 - t))
-    faces = []
-    for r in range(rows):
-        for c in range(cols):
-            a = r * (cols + 1) + c
-            faces.append((a, a + 1, a + cols + 2, a + cols + 1))
+# ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
+for sgn, nm in ((-1, 'armL'), (1, 'armR')):
+    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.45, -sgn * 0.14, 0))
+    B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, steelMid, scale=(1.05, 1.0, 0.82), parent=SH)
+    B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.145, 0.34, armorDk, r2=0.165, verts=14, parent=SH)
+    EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -1.15, 0, 0), parent=SH)
+    B.cyl(nm + '_gauntlet', (sgn * 0.02, 0, -0.18), 0.16, 0.36, armorIn, r2=0.185, verts=14, parent=EL)
+    B.torus(nm + '_cuff', (sgn * 0.02, 0, -0.34), 0.175, 0.045, armorIn, parent=EL)
+    B.ico(nm + '_fist', (sgn * 0.03, -0.01, -0.44), 0.175, armorIn, scale=(1, 1, 1.1), parent=EL)
+
+# ---- SWORD (right fist): chunky short blade pointing up-forward ----
+ER = bpy.data.objects['armRElbow']
+SWD = B.empty('sword', (0.03, -0.03, -0.46), rot=(2.20, 0, 0.12), parent=ER)
+B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
+B.sphere('pommel', (0, 0, -0.26), 0.09, steelD, parent=SWD)
+B.ico('gauntGem', (0.20, -0.02, -0.40), 0.06, gemM, scale=(0.55, 1, 1), parent=ER)
+B.box('guard', (0, 0, 0.15), (0.13, 0.56, 0.13), steelD, bevel=0.04, parent=SWD)
+for sy in (-1, 1):
+    B.ico('guardEnd', (0, sy * 0.28, 0.15), 0.07, steelD, parent=SWD)
+B.box('blade', (0, 0, 0.60), (0.07, 0.34, 0.92), bladeM, bevel=0.03, parent=SWD)
+
+# ---- SHIELD (left forearm): heater shield, dark face, light rim, red emblem ----
+def shield_mesh(name, s, material, parent, xoff):
+    outline = [(-0.44, 0.46), (0.44, 0.46), (0.46, 0.05), (0.34, -0.28), (0.0, -0.60), (-0.34, -0.28), (-0.46, 0.05)]
+    verts = [(xoff, y * s, z * s) for (y, z) in outline]
     me = bpy.data.meshes.new(name + 'Mesh')
-    me.from_pydata(verts, [], faces); me.update()
-    uv = me.uv_layers.new(name='UVMap')
-    for loop in me.loops:
-        uv.data[loop.index].uv = uvs[loop.vertex_index]
+    me.from_pydata(verts, [], [tuple(range(len(verts)))]); me.update()
     o = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(o)
-    sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.025
-    return B._finish(o, name, matl or capeM, 0)
-
-# ---- LEGS (shortened): hip(1.38) -> thigh -> knee(0.72) -> shin -> boot ----
-for sgn, nm in ((-1, 'legL'), (1, 'legR')):
-    HIP = B.empty(nm, (sgn * 0.24, 0, 1.38))
-    B.cyl(nm + '_thigh', (0, 0, -0.33), 0.15, 0.66, pantsM, r2=0.185, verts=12, parent=HIP)
-    KNEE = B.empty(nm + 'Knee', (0, 0, -0.66), rot=(0.06, 0, 0), parent=HIP)
-    B.cyl(nm + '_shin', (0, 0, -0.29), 0.12, 0.58, pantsM, r2=0.145, verts=12, parent=KNEE)
-    B.cyl(nm + '_bootCuff', (0, 0, -0.55), 0.15, 0.14, bootM, r2=0.14, verts=12, parent=KNEE)
-    B.box(nm + '_boot', (0, -0.08, -0.63), (0.28, 0.46, 0.19), bootM, bevel=0.05, parent=KNEE)
-    B.box(nm + '_sole', (0, -0.07, -0.695), (0.30, 0.48, 0.05), darkM, bevel=0.02, parent=KNEE)
-
-# ---- PELVIS -> waist -> chest -> shoulders (hip 1.38 / waist 1.76 / shoulder 2.28) ----
-B.ico('pelvis', (0, 0, 1.46), 0.30, pantsM, scale=(1.3, 0.85, 0.75))
-skirt = B.cyl('tunicSkirt', (0, 0, 1.52), 0.50, 0.42, tunic, r2=0.38, verts=18, bevel=0.03)
-for v in skirt.data.vertices:
-    a = math.atan2(v.co.y, v.co.x)
-    sc = 1 + 0.045 * math.sin(a * 14)
-    v.co.x *= sc; v.co.y *= sc
-    if v.co.z < -0.12:
-        v.co.z += math.sin(a * 14) * 0.03
-B.torus('skirtBand', (0, 0, 1.33), 0.49, 0.045, tunicD)
-torsoM = B.cyl('torso', (0, 0, 2.01), 0.36, 0.78, tunic, r2=0.46, verts=18, bevel=0.03)
-for v in torsoM.data.vertices:
-    a = math.atan2(v.co.y, v.co.x)
-    sc = 1 + 0.02 * math.sin(a * 9)
-    v.co.x *= sc; v.co.y *= sc
-B.ico('shoulders', (0, 0, 2.28), 0.24, tunic, scale=(1.9, 0.8, 0.7))
-B.box('tabard', (0, -0.40, 2.06), (0.46, 0.09, 0.58), tunicD, bevel=0.03)
-for sx in (-1, 1):
-    B.box('tabardTrim', (sx * 0.20, -0.435, 2.06), (0.06, 0.05, 0.58), gold, bevel=0.02)
-B.torus('belt', (0, 0, 1.76), 0.38, 0.07, darkM)
-B.box('buckle', (0, -0.43, 1.76), (0.22, 0.06, 0.16), gold, bevel=0.03)
-B.box('beltTip', (0.14, -0.40, 1.62), (0.10, 0.04, 0.20), bootM, rot=(0.15, 0, 0), bevel=0.02)
-B.cyl('neck', (0, 0, 2.38), 0.11, 0.30, skin, verts=12)
-B.torus('scarf', (0, 0, 2.32), 0.20, 0.06, capeM)
-B.sphere('scarfKnot', (0, -0.30, 2.26), 0.065, capeM)
-cloth_panel('scarfTailL', (-0.09, -0.47, 2.24), 0.11, 0.28, -0.12, 0.012)
-cloth_panel('scarfTailR', (0.09, -0.47, 2.24), 0.11, 0.28, -0.12, 0.012)
-
-# ---- ARMS: shoulder(2.28) -> upper arm -> elbow -> forearm -> hand ----
-for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    SH = B.empty(nm, (sgn * 0.48, 0, 2.28), rot=(-0.08, 0, 0))
-    B.ico(nm + '_pauldron', (sgn * 0.03, 0, 0.03), 0.20, steel, scale=(1, 1, 0.82), parent=SH)
-    B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.27), 0.105, 0.54, tunicD, rot=(0, -sgn * 0.10, 0), r2=0.135, verts=12, parent=SH)
-    EL = B.empty(nm + 'Elbow', (sgn * 0.09, 0, -0.54), rot=(-0.30, 0, 0), parent=SH)
-    B.cyl(nm + '_forearm', (sgn * 0.02, 0, -0.26), 0.09, 0.52, tunicD, r2=0.115, verts=12, parent=EL)
-    B.torus(nm + '_cuff', (sgn * 0.03, 0, -0.48), 0.095, 0.035, tunic, parent=EL)
-    B.sphere(nm + '_hand', (sgn * 0.04, -0.02, -0.58), 0.095, skin, parent=EL)
-
-ER = bpy.data.objects['armRElbow']
-B.sphere('pommel', (0.03, -0.01, -0.52), 0.055, gold, parent=ER)
-B.cyl('grip', (0.05, -0.04, -0.60), 0.04, 0.22, darkM, rot=(-0.5, 0, 0), verts=10, parent=ER)
-B.box('guard', (0.06, -0.10, -0.70), (0.36, 0.08, 0.09), gold, rot=(-0.5, 0, 0), bevel=0.03, parent=ER)
-B.box('blade', (0.06, -0.24, -1.02), (0.14, 0.045, 0.66), woodM, rot=(-0.5, 0, 0), bevel=0.02, parent=ER)
+    sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.055
+    return B._finish(o, name, material, 0, parent)
 
 EL2 = bpy.data.objects['armLElbow']
-B.box('shield', (-0.14, -0.16, -0.34), (0.07, 0.52, 0.64), capeM, bevel=0.03, parent=EL2)
-for zz, nm in ((0.0, 'shieldRimTop'), (-0.68, 'shieldRimBot')):
-    B.box(nm, (-0.19, -0.16, zz), (0.045, 0.56, 0.08), steelD, bevel=0.02, parent=EL2)
-for yy, nm in ((-0.40, 'shieldRimL'), (0.08, 'shieldRimR')):
-    B.box(nm, (-0.19, yy, -0.34), (0.045, 0.08, 0.64), steelD, bevel=0.02, parent=EL2)
-B.box('shieldDiamond', (-0.185, -0.16, -0.34), (0.035, 0.26, 0.26), whiteM, rot=(0.785, 0, 0), bevel=0.01, parent=EL2)
-B.sphere('shieldBoss', (-0.21, -0.16, -0.34), 0.09, steel, parent=EL2)
-B.torus('shieldStrap', (-0.03, -0.10, -0.34), 0.13, 0.03, darkM, rot=(0, math.pi / 2, 0), parent=EL2)
+SHD = B.empty('shieldMount', (-0.20, -0.04, -0.22), parent=EL2)
+# aim the shield face forward-left in WORLD space (decorative normal is local -X)
+bpy.context.view_layer.update()
+Xv = Vector((0.55, 0.83, 0)).normalized()
+Zv0 = Vector((0, 0.25, 0.97)).normalized()
+Yv = Zv0.cross(Xv).normalized()
+Zv = Xv.cross(Yv)
+Rdes = Matrix((Xv, Yv, Zv)).transposed().to_quaternion()
+SHD.rotation_mode = 'QUATERNION'
+SHD.rotation_quaternion = EL2.matrix_world.to_quaternion().inverted() @ Rdes
+shield_mesh('shieldRim', 1.13, steelMid, SHD, 0.015)
+shield_mesh('shieldFace', 1.0, armorIn, SHD, -0.02)
+B.ico('shieldEmblem', (-0.075, 0, 0.10), 0.11, redM, scale=(0.3, 1.1, 1.35), parent=SHD)
+B.sphere('shieldBoss', (-0.08, 0, 0.32), 0.06, steelMid, parent=SHD)
 
-for sx in (-1, 1):
-    B.sphere('capeClasp', (sx * 0.26, 0.34, 2.28), 0.06, gold)
-cloth_panel('capeTop', (0, 0.40, 2.38), 0.92, 0.95, 0.40, 0.04)
-cloth_panel('capeBot', (0, 0.48, 1.82), 0.84, 0.85, 0.50, 0.045)
+# ---- HEAD JOINT + the great helm (faceted custom mesh, no face inside) ----
+H = B.empty('head', (0, 0, 1.40))
+B.torus('collarWrap', (0, 0, 0.02), 0.27, 0.085, armorIn, parent=H)
+HJ = B.empty('helmet', (0, 0.03, 0.02), parent=H)
 
-# ---- HEAD (joint z2.44; face r0.28 center local +0.30 = H/6 head) ----
-H = B.empty('head', (0, 0, 2.44))
-B.torus('mailCollar', (0, 0, -0.06), 0.20, 0.05, mailM, parent=H)
-B.sphere('face', (0, 0, 0.30), 0.28, skin, parent=H)
-for sx in (-1, 1):
-    B.ico('hairTuft', (sx * 0.22, 0.12, 0.26), 0.12, hairM, scale=(0.8, 0.8, 1.15), parent=H)
-    B.ico('eye', (sx * 0.10, -0.255, 0.33), 0.035, eyeM, scale=(1, 0.3, 1.15), parent=H)
-B.ico('hairBack', (0, 0.20, 0.24), 0.14, hairM, scale=(1.1, 0.8, 1.1), parent=H)
-B.sphere('nose', (0, -0.27, 0.27), 0.04, skin, parent=H)
+# profile points (y, z, half-width): front-low wedge -> top -> back bulge
+PROF = [(-0.72, 0.12, 0.34), (-0.67, 0.62, 0.44), (-0.44, 1.26, 0.50),
+        (0.58, 1.26, 0.56), (0.72, 0.68, 0.58), (0.58, 0.12, 0.55)]
+verts = []
+for (y, z, hw) in PROF:
+    verts.append((-hw, y, z)); verts.append((hw, y, z))
+verts.append((0, -0.44, 1.40))  # 12 ridge front
+verts.append((0, 0.58, 1.40))   # 13 ridge back
+def L(i): return 2 * i
+def R(i): return 2 * i + 1
+faces = [
+    tuple(L(i) for i in range(6)),                 # left panel
+    tuple(R(i) for i in reversed(range(6))),       # right panel
+    (L(0), R(0), R(1), L(1)), (L(1), R(1), R(2), L(2)),   # front panels
+    (L(2), 12, 13, L(3)), (R(2), R(3), 13, 12),           # top slopes
+    (L(2), R(2), 12), (R(3), L(3), 13),                   # top tris
+    (L(3), R(3), R(4), L(4)), (L(4), R(4), R(5), L(5)),   # back panels
+    (L(5), R(5), R(0), L(0)),                             # bottom cap
+]
+me = bpy.data.meshes.new('greatHelmMesh')
+me.from_pydata(verts, [], faces); me.update()
+helm = bpy.data.objects.new('greatHelm', me)
+bpy.context.collection.objects.link(helm)
+bpy.ops.object.select_all(action='DESELECT')
+helm.select_set(True); bpy.context.view_layer.objects.active = helm
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.mesh.normals_make_consistent(inside=False)
+bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
+bpy.ops.object.mode_set(mode='OBJECT')
+B._finish(helm, 'greatHelm', steel, 0.015, HJ)
 
-HJ = B.empty('helmet', (0, 0.08, 0.16), parent=H)
-B.sphere('helmet', (0, 0.02, 0.28), 0.38, steel, parent=HJ)
-B.cyl('helmetBand', (0, 0.01, 0.27), 0.39, 0.08, steelD, verts=28, parent=HJ)
-B.torus('helmetBrim', (0, 0.01, 0.21), 0.40, 0.045, steel, rot=(0.10, 0, 0), parent=HJ)
-B.box('nasal', (0, -0.395, 0.11), (0.08, 0.04, 0.26), steelD, rot=(0.10, 0, 0), bevel=0.015, parent=HJ)
-B.box('crest', (0, 0.02, 0.64), (0.07, 0.52, 0.14), steelD, rot=(-0.15, 0, 0), bevel=0.02, parent=HJ)
+# bottom band (elliptical torus squashed to the helm footprint), ridge bar, front strip
+band = B.torus('helmetBand', (0, 0.03, 0.16), 0.58, 0.035, steelD, parent=HJ)
+band.scale = (0.82, 1.12, 1.0)
+bpy.ops.object.select_all(action='DESELECT')
+band.select_set(True); bpy.context.view_layer.objects.active = band
+bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+B.box('frontStrip', (0, -0.55, 0.94), (0.055, 0.035, 0.55), steelD, rot=(-0.345, 0, 0), bevel=0.015, parent=HJ)
+
+def panel_x(y, z):
+    # approx half-width of the side panel at (y,z): bilinear along bottom/top edges
+    sb = max(0.0, min(1.0, (y + 0.72) / 1.30))
+    xb = 0.34 + (0.55 - 0.34) * sb
+    st = max(0.0, min(1.0, (y + 0.44) / 1.02))
+    xt = 0.50 + (0.56 - 0.50) * st
+    t = max(0.0, min(1.0, (z - 0.12) / 1.14))
+    return xb * (1 - t) + xt * t
+
+def front_y(z):
+    if z < 0.62:
+        return -0.72 + (z - 0.12) * (0.05 / 0.50)
+    return -0.67 + (z - 0.62) * (0.23 / 0.64)
+
+# breathing holes on both side panels (dark ovals, like the painting)
+hole_yz = [(-0.32, 1.00), (0.02, 1.04), (0.36, 0.98),
+           (-0.38, 0.68), (-0.04, 0.72), (0.34, 0.64),
+           (-0.18, 0.38), (0.18, 0.40)]
+for sgn in (-1, 1):
+    for (y, z) in hole_yz:
+        B.ico('breathHole', (sgn * (panel_x(y, z) - 0.015), y, z), 0.085, holeM,
+              scale=(0.5, 1.0, 1.25), parent=HJ)
+    # round side pivot disc + rivet, low at the back of the panel
+    px = panel_x(0.40, 0.42)
+    B.cyl('pivotDisc', (sgn * (px + 0.01), 0.40, 0.42), 0.115, 0.06, steelMid, rot=(0, math.pi / 2, 0), verts=20, parent=HJ)
+    B.ico('rivet', (sgn * (px + 0.05), 0.40, 0.42), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
+
+# front panel: two eye holes up top, staggered smaller breathing holes below
 for sx in (-1, 1):
-    B.box('cheekGuard', (sx * 0.30, -0.06, 0.0), (0.07, 0.30, 0.30), steel, rot=(0, -sx * 0.15, 0), bevel=0.03, parent=HJ)
-for loc, r, sc, rx in [((0, -0.26, 0.64), 0.14, (0.32, 1.1, 0.9), 0.10), ((0, -0.10, 0.72), 0.16, (0.32, 1.15, 1.0), 0.25),
-                       ((0, 0.07, 0.68), 0.14, (0.32, 1.15, 0.95), 0.40), ((0, 0.23, 0.58), 0.12, (0.32, 1.2, 0.85), 0.55),
-                       ((0, 0.37, 0.46), 0.10, (0.32, 1.2, 0.8), 0.70)]:
-    B.ico('plume', loc, r, capeM, scale=sc, rot=(rx, 0, 0), parent=HJ)
+    B.ico('eyeHole', (sx * 0.17, front_y(1.00) - 0.01, 1.00), 0.062, holeM, scale=(1.05, 0.4, 1.05), parent=HJ)
+for (sx, z) in [(-1, 0.66), (1, 0.78), (-1, 0.40), (1, 0.52), (-1, 0.20)]:
+    B.ico('breathHoleF', (sx * 0.16, front_y(z) - 0.01, z), 0.048, holeM, scale=(1.15, 0.4, 1.3), parent=HJ)
+
+def back_y(z):
+    if z > 0.68:
+        return 0.72 - (z - 0.68) * (0.14 / 0.58)
+    return 0.58 + z * (0.14 / 0.56)
+
+# back panel holes (the camera mostly sees his back as he walks away)
+for (sx, z) in [(-1, 0.92), (1, 0.92), (-1, 0.58), (1, 0.58), (0, 0.30)]:
+    B.ico('breathHoleB', (sx * 0.22, back_y(z) - 0.015, z), 0.075, holeM, scale=(1.0, 0.45, 1.3), parent=HJ)
+
+# little red crest bumps along the rear ridge (melt into one crest in the sculpt pass)
+for loc in [(0, 0.16, 1.43), (0, 0.34, 1.45), (0, 0.50, 1.41)]:
+    B.ico('plumeBump', loc, 0.11, redM, scale=(0.55, 1.0, 0.75), parent=HJ)
 
 # ---- SCULPT: join same-material parts per body region, voxel-remesh into
-# single smooth clay volumes (the "don't just place figures side by side" pass).
-EXCLUDE = ('cape', 'scarfTail', 'shield', 'blade', 'guard', 'grip', 'pommel')
-def sculpt(voxel=0.036):
+# single smooth clay volumes. The faceted helm, shield, sword and thin
+# details stay crisp.
+EXCLUDE = ('cape', 'scarfTail', 'shield', 'blade', 'guard', 'grip', 'pommel',
+           'greatHelm', 'breath', 'eyeHole', 'helmetBand', 'ridgeBar', 'frontStrip',
+           'pivot', 'rivet', 'collar', 'chestPlate', 'chestStrip', 'sole')
+def sculpt(voxel=0.034):
     groups = {}
     for o in list(bpy.data.objects):
         if o.type != 'MESH':
             continue
         if any(o.name.startswith(x) for x in EXCLUDE):
             continue
-        if min(o.dimensions) < 0.09 and not o.name.startswith('plume'):  # thin details stay crisp; plume melts into one crest
+        if min(o.dimensions) < 0.09 and not o.name.startswith('plume'):
             continue
         root_name = 'Prince'
         node, seen = o.parent, 0
-        while node is not None and seen < 8:
+        while node is not None and seen < 10:
             if node.name in ('armL', 'armR', 'legL', 'legR', 'head', 'helmet'):
                 root_name = node.name
                 break
@@ -232,9 +247,10 @@ sun_d = bpy.data.lights.new('sun', 'SUN'); sun_d.energy = 3.0
 sun = bpy.data.objects.new('sun', sun_d); scene.collection.objects.link(sun)
 sun.rotation_euler = (math.radians(50), 0, math.radians(30))
 cam_d = bpy.data.cameras.new('cam'); cam_d.lens = 50
-cam = bpy.data.objects.new('cam', cam_d); scene.collection.objects.link(cam)
+cam = bpy.data.objects.new('cam', cam_d)
+scene.collection.objects.link(cam)
 scene.camera = cam
-target = Vector((0, 0, 1.55))
+target = Vector((0, 0, 1.45))
 def shoot(name, loc):
     cam.location = loc
     cam.rotation_euler = (target - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
