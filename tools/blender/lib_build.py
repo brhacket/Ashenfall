@@ -15,6 +15,8 @@ def _noise2(rng, size, cell_x, cell_y):
     up = np.kron(low, np.ones((cell_y, cell_x)))[:size, :size]
     return up
 
+IMAGE_NORMALS = {}
+
 def make_image(name, size, painter, seed=7):
     rng = np.random.default_rng(seed)
     arr = np.zeros((size, size, 4), dtype=np.float32); arr[..., 3] = 1.0
@@ -22,23 +24,47 @@ def make_image(name, size, painter, seed=7):
     img = bpy.data.images.new(name, size, size, alpha=True)
     img.pixels = arr[::-1].ravel().tolist()
     img.pack()
+    # photo-scan relief: tangent-space normal derived from albedo luminance
+    lum = arr[..., :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    gx = np.roll(lum, -1, axis=1) - np.roll(lum, 1, axis=1)
+    gy = np.roll(lum, -1, axis=0) - np.roll(lum, 1, axis=0)
+    nx, ny = -gx * 2.2, gy * 2.2
+    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
+    na = np.zeros((size, size, 4), dtype=np.float32)
+    na[..., 0] = nx * inv * 0.5 + 0.5; na[..., 1] = ny * inv * 0.5 + 0.5; na[..., 2] = inv * 0.5 + 0.5
+    na[..., 3] = 1.0
+    nimg = bpy.data.images.new(name + '_nrm', size, size, alpha=True)
+    nimg.pixels = na[::-1].ravel().tolist()
+    nimg.pack()
+    nimg.colorspace_settings.name = 'Non-Color'
+    IMAGE_NORMALS[img.name] = nimg  # key by ACTUAL image name (Blender may suffix .001)
     return img
 
 def felt_painter(base, amp=0.16, cell=5, speck=0.05):
     def f(a, rng, s):
         n = _noise2(rng, s, cell, cell)
-        g = rng.random((s, s)) * speck
-        shade = (1 - amp / 2 + n * amp + g)[..., None]
-        a[..., :3] = np.array(base, dtype=np.float32) * shade
+        grain = _noise2(rng, s, 2, 2) * 0.6 + rng.random((s, s)) * 0.4
+        mottle = _noise2(rng, s, 44, 44)
+        fib = _noise2(rng, s, 2, 16) * 0.5 + _noise2(rng, s, 16, 2) * 0.5
+        shade = (1 - amp + n * amp * 0.65 + grain * amp * 0.35 + rng.random((s, s)) * speck
+                 + (mottle - 0.5) * 0.14 + (fib - 0.5) * 0.12)
+        a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
     return f
 
 def stone_painter(base=(0.46, 0.43, 0.39)):
     def f(a, rng, s):
-        n = _noise2(rng, s, 42, 42)
-        shade = (0.72 + n * 0.5 + rng.random((s, s)) * 0.08)[..., None]
-        a[..., :3] = np.array(base, dtype=np.float32) * shade
-        dots = rng.random((s, s)) > 0.995
-        a[..., :3][dots] *= 0.55
+        n = _noise2(rng, s, 42, 42) * 0.5 + _noise2(rng, s, 9, 9) * 0.35 + rng.random((s, s)) * 0.15
+        shade = 0.68 + n * 0.55
+        for _ in range(7):  # wandering hairline cracks
+            x, y = rng.integers(0, s, 2)
+            for _st in range(int(rng.integers(14, 40))):
+                x = int(np.clip(x + rng.integers(-2, 3), 0, s - 1)); y = int(np.clip(y + rng.integers(-2, 3), 0, s - 1))
+                shade[max(0, y - 1):y + 1, max(0, x - 1):x + 1] *= 0.55
+        shade = np.where(rng.random((s, s)) > 0.996, shade * 0.5, shade)
+        col = np.array(base, dtype=np.float32) * shade[..., None]
+        lich = _noise2(rng, s, 30, 30) > 0.86
+        col[lich] = np.array((0.42, 0.48, 0.34), dtype=np.float32) * (shade[lich] * 0.8)[..., None]
+        a[..., :3] = col
     return f
 
 def plank_painter(base=(0.45, 0.32, 0.18)):
@@ -46,8 +72,15 @@ def plank_painter(base=(0.45, 0.32, 0.18)):
         bands = s // 6
         row = (np.arange(s) // bands)
         band_shade = rng.uniform(0.82, 1.12, size=int(row.max()) + 1)[row]
+        yy, xx = np.mgrid[0:s, 0:s]
+        warp = _noise2(rng, s, 20, 20) * 9.0
+        rings = 0.5 + 0.5 * np.sin((yy + warp) * 0.85 + _noise2(rng, s, 34, 34) * 2.0)
         grain = _noise2(rng, s, 26, 3)
-        shade = (band_shade[:, None] * (0.9 + grain * 0.2))
+        shade = (band_shade[:, None] * (0.82 + rings * 0.16 + grain * 0.16 + rng.random((s, s)) * 0.05))
+        for _ in range(3):  # knots
+            kx, ky = rng.integers(20, s - 20, 2)
+            d = np.sqrt(((xx - kx) / 9.0) ** 2 + ((yy - ky) / 5.0) ** 2)
+            shade *= np.where(d < 2.2, 0.55 + d * 0.18, 1.0)
         seams = ((np.arange(s) % bands) < 2)[:, None]
         shade = np.where(seams, shade * 0.45, shade)
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
@@ -64,7 +97,8 @@ def shingle_painter(base=(0.48, 0.26, 0.18)):
         shade = grid[r_idx, c_idx]
         seam_r = ((yy % rh) < 3); seam_c = (((xx + (r_idx % 2) * (sw // 2)) % sw) < 3)
         shade = np.where(seam_r | seam_c, shade * 0.5, shade)
-        shade = shade * (0.92 + rng.random((s, s)) * 0.12)
+        shade = shade * (0.88 + rng.random((s, s)) * 0.14)
+        shade = shade * (0.9 + _noise2(rng, s, 30, 4) * 0.18)
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
     return f
 
@@ -75,10 +109,13 @@ def bark_painter(base=(0.38, 0.28, 0.19)):
         for _ in range(46):
             x = int(rng.integers(0, s)); y0 = int(rng.integers(0, s - 40)); ln = int(rng.integers(18, 90))
             shade[y0:y0 + ln, max(0, x - 1):x + 2] *= 0.45
+        moss = _noise2(rng, s, 26, 26) > 0.82
+        shade = np.where(moss, shade * 0.75, shade)
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
+        a[..., :3][moss] = np.array((0.30, 0.34, 0.20), dtype=np.float32) * shade[moss][..., None]
     return f
 
-def mat(name, color=None, rough=0.92, metal=0.0, tex=None, emissive=None, estr=0.0):
+def mat(name, color=None, rough=0.92, metal=0.0, tex=None, emissive=None, estr=0.0, nstr=0.55):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     m.use_backface_culling = False
@@ -89,6 +126,14 @@ def mat(name, color=None, rough=0.92, metal=0.0, tex=None, emissive=None, estr=0
         tn = m.node_tree.nodes.new('ShaderNodeTexImage')
         tn.image = tex
         m.node_tree.links.new(tn.outputs['Color'], bsdf.inputs['Base Color'])
+        nimg = IMAGE_NORMALS.get(tex.name)
+        if nimg is not None:
+            nn = m.node_tree.nodes.new('ShaderNodeTexImage')
+            nn.image = nimg
+            nm = m.node_tree.nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = nstr
+            m.node_tree.links.new(nn.outputs['Color'], nm.inputs['Color'])
+            m.node_tree.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     elif color is not None:
         bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     if emissive is not None:

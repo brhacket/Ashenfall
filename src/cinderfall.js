@@ -151,6 +151,7 @@ function prepareGLBTemplate(scene) {
     let geo = o.geometry.clone();
     if (geo.index) geo = geo.toNonIndexed();
     geo.applyMatrix4(o.matrixWorld);
+    if (geo.attributes.tangent) geo.deleteAttribute('tangent'); // merged space: derivative tangents instead
     if (!geo.attributes.uv) {
       geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     }
