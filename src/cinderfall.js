@@ -2069,7 +2069,7 @@ glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/prince.glb`).then((g) => 
   const model = g.scene;
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(0.77); // 3.76-unit human-proportioned build (plume) -> sprite height
+  wrap.scale.setScalar(0.82); // 3.52-unit sculpted build (plume) -> sprite height
   wrap.add(model);
   prince.add(wrap);
   princeRig.billboard.visible = false;
