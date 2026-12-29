@@ -35,7 +35,7 @@ function showSymbol(name, ms = 2200) {
 
 // ============================================================================
 //  TWO COMPOSED SCENES — one whole map, two complete worlds layered together:
-//    • SCENE A — THE TOWN in a snowstorm (houses, well, spoon, lamps, tower)
+//    • SCENE A — THE TOWN (houses, well, lamps, tower)
 //    • SCENE B — THE WITCH'S FOREST in a snowstorm (witch's house, dead pines)
 //
 //  Scene B starts MASKED (hidden) underneath Scene A. At the FAR END of the
@@ -1729,7 +1729,6 @@ function makeStoneMarker(parent, x, z, isForest) {
 for (const [tx, tz, ts] of [[-15, 2, 1.05], [-12, 8, 0.95], [-22, 6, 1.1], [12, 6, 1.05], [18, 2, 1.15], [14, -2, 0.9], [8, 13, 1.0], [-18, -3, 0.95]]) {
   makeSimpleTree(sceneTownGroup, tx, tz, { s: ts, style: Math.abs(treeSeedFor(tx, tz)) % 4 });
 }
-makeStoneMarker(sceneTownGroup, 0, 8, false);
 makeStoneMarker(sceneTownGroup, -6, 12, false);
 
 // The witch's forest — dense varied dead trees crowding (never ON) the path
@@ -1754,33 +1753,6 @@ for (const [tx, tz, ts] of [
   makeSimpleTree(sceneTownGroup, tx, tz, { s: ts });
   makeSimpleTree(sceneForestGroup, tx, tz, { s: ts, isForest: true });
 }
-
-// Giant Real-Life Object: Black-Bottomed Spoon (towering across the huge page!)
-const spoonGroup = new THREE.Group();
-const metalMat = new THREE.MeshStandardMaterial({ color: 0xbac2ca, metalness: 0.75, roughness: 0.32 });
-const sootMat = new THREE.MeshStandardMaterial({ color: 0x120f10, roughness: 0.95 });
-
-const handle = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.28, 1.05), metalMat);
-handle.position.set(4.5, 0.88, 0);
-handle.castShadow = true;
-spoonGroup.add(handle);
-
-const bowl = new THREE.Mesh(new THREE.SphereGeometry(2.7, 28, 18, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), metalMat);
-bowl.scale.set(1.25, 0.44, 0.86);
-bowl.position.set(-1.9, 1.25, 0);
-bowl.castShadow = true;
-spoonGroup.add(bowl);
-
-const soot = new THREE.Mesh(new THREE.CircleGeometry(2.3, 24), sootMat);
-soot.rotation.x = Math.PI / 2;
-soot.position.set(-1.9, 0.16, 0);
-spoonGroup.add(soot);
-
-spoonGroup.position.set(5.4, 0.55, 2.8);
-spoonGroup.rotation.y = -0.35;
-spoonGroup.rotation.z = 0.05;
-sceneTownGroup.add(spoonGroup);
-registerFlip(spoonGroup, 5.4, 2.8, false, 6);
 
 // ---- 3D STUFFED PUPPET PRINCE — soft handmade doll built from felt parts ----
 // Button eyes with thread crosses, yarn-strand hair (tubes), plush swinging
@@ -2078,7 +2050,7 @@ function buildPrinceSprite() {
   blob.position.y = 0.02;
   blob.renderOrder = 1;
   group.add(blob);
-  return { group, billboard, pivot, mat, tex, angle: 'front' };
+  return { group, billboard, pivot, mat, tex, angle: 'front', blob };
 }
 
 const princeRig = buildPrinceSprite();
@@ -2087,6 +2059,35 @@ prince.position.set(4.2, 0.62, 12); // on the winding path, foreground of the op
 p1.add(prince);
 
 let princeFacing = 0; // radians (0 = +Z toward default camera)
+
+// 3D KNIGHT PRINCE — Blender-modeled (tools/blender/build_prince.py), joints
+// preserved so he walks on the same cycle. The 2D sprite stays visible until
+// the GLB lands (and forever if it fails) — instant fallback, never a hole.
+const prince3D = { ready: false, wrap: null, armL: null, armR: null, legL: null, legR: null, head: null, base: {}, angle: 0 };
+glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/prince.glb`).then((g) => {
+  const model = g.scene;
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const wrap = new THREE.Group();
+  wrap.scale.setScalar(0.9); // 3.24-unit Blender build (plume) -> sprite height
+  wrap.add(model);
+  prince.add(wrap);
+  princeRig.billboard.visible = false;
+  princeRig.blob.visible = false;
+  prince3D.wrap = wrap;
+  for (const j of ['armL', 'armR', 'legL', 'legR', 'head']) {
+    prince3D[j] = model.getObjectByName(j);
+    if (prince3D[j]) prince3D.base[j] = prince3D[j].quaternion.clone();
+  }
+  prince3D.ready = true;
+}).catch((e) => console.error('prince.glb failed', e));
+const _jointQ = new THREE.Quaternion();
+function applyJoint(joint, base, ax, ay, az, ayaw) {
+  if (!joint || !base) return;
+  _jointQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), ax);
+  const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ayaw);
+  joint.quaternion.copy(base).multiply(yawQ).multiply(_jointQ);
+}
+
 
 // (Chapter I is one continuous spread: town north, witch's forest south — no page swaps)
 
@@ -2521,9 +2522,9 @@ const wellFlip = registerFlip(wellGroup, 0, 0, false, 4, false,
 colliders.push({ x: 0, z: 0, r: 3.0, flipItem: wellFlip, isForest: false });
 mountGLBTemplate(wellGroup, 'well', 'well.glb', wellFlip);
 
-// Static town decor materials (well + spoon) darkened instantly when Town flips behind the camera
+// Static town decor materials (well) darkened instantly when Town flips behind the camera
 const townStaticMats = [];
-for (const root of [wellGroup, spoonGroup]) {
+for (const root of [wellGroup]) {
   root.traverse((o) => {
     if (o.isMesh && o.material && o.material.color) {
       townStaticMats.push({ mat: o.material, base: o.material.color.clone() });
@@ -3352,7 +3353,6 @@ colliders.push({ x: 0, z: -43, r: 0.9, npc: true }); // the NPC herself (deactiv
 
 // ---- Main Loop ----
 const clock = new THREE.Clock();
-let spoonShown = false;
 
 function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 
@@ -3365,6 +3365,28 @@ function updatePrinceSprite(dt, isMoving, t) {
   swingAmt += ((isMoving ? 1 : 0) - swingAmt) * Math.min(1, dt * 5);
   // stride cadence scaled by how fully he's walking (ramp without skating)
   walkPhase += dt * 15 * (0.35 + 0.65 * swingAmt) * (isMoving ? 1 : 0);
+
+  if (prince3D.ready) {
+    // turn smoothly (shortest arc) toward the movement facing
+    let d = princeFacing - prince3D.angle;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    prince3D.angle += d * Math.min(1, dt * 10);
+    const m = prince3D.wrap;
+    m.rotation.y = prince3D.angle;
+    const bobWave = (1 + Math.cos(walkPhase * 2)) / 2;
+    m.position.y = bobWave * 0.08 * swingAmt;
+    m.rotation.x = 0.05 * swingAmt; // eager little-boy forward lean
+    const sw = Math.sin(walkPhase);
+    applyJoint(prince3D.armR, prince3D.base.armR, sw * 0.5 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.armL, prince3D.base.armL, -sw * 0.5 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.legL, prince3D.base.legL, sw * 0.55 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.legR, prince3D.base.legR, -sw * 0.55 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.head, prince3D.base.head,
+      Math.sin(walkPhase * 2) * 0.04 * swingAmt + Math.sin(t * 2.2) * 0.03 * (1 - swingAmt),
+      0, 0, Math.sin(t * 0.7) * 0.07 * (1 - swingAmt));
+    return;
+  }
 
   // cylindrical billboard: the paper puppet always faces the camera
   princeRig.billboard.rotation.y = Math.atan2(
@@ -3565,15 +3587,6 @@ function animate() {
     }
 
     updatePrinceSprite(dt, inputX !== 0 || inputZ !== 0, t);
-
-    // Symbol reaction near the giant black-bottomed spoon
-    const distSpoon = prince.position.distanceTo(spoonGroup.position);
-    if (distSpoon < 6.5 && !spoonShown) {
-      spoonShown = true;
-      showSymbol('flame', 2600);
-    } else if (distSpoon >= 7.5) {
-      spoonShown = false;
-    }
 
     // INTERACT with the NPC at the far end — the mask lifts behind the camera
     const distNpc = Math.hypot(prince.position.x - npcGroup.position.x, prince.position.z - npcGroup.position.z);
