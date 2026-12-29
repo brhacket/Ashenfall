@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // ============================================================================
 //  CINDERFALL — Huge 3D Open-Book World + Opening Animation + Multi-Angle 2D Sprite
@@ -2695,100 +2696,27 @@ function dropFootprint(x, z, yaw) {
   }
 }
 
-// ---- Town Square Centerpiece: stone-course well with crank, rope & bucket ----
+// ---- Town Square Centerpiece: Blender-modeled well ----
+// Built in Blender via Blender MCP (tools/blender/build_well.py),
+// exported to public/models/well.glb; source: assets/blender/well.blend.
 const wellGroup = new THREE.Group();
-{
-  // Stone ring: open cylinder wall (stone texture), dark inner shaft,
-  // water deep inside, and a rim of seated cap stones
-  const ringMat = partMats.stone;
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.92, 2.12, 1.55, 14, 1, true), ringMat);
-  ring.position.y = 0.78;
-  ring.castShadow = true; ring.receiveShadow = true;
-  wellGroup.add(ring);
-  const inner = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.78, 1.78, 1.6, 14, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x11141d, roughness: 1, side: THREE.BackSide }));
-  inner.position.y = 0.8;
-  wellGroup.add(inner);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1.76, 18),
-    new THREE.MeshStandardMaterial({ color: 0x22344e, roughness: 0.45 }));
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.5;
-  wellGroup.add(water);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.14, 6, 20), partMats.stoneDark);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 1.55;
-  wellGroup.add(rim);
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.16;
-    const cap = partBox(wellGroup, 1.22, 0.2, 0.72, i % 2 ? partMats.stone : partMats.stoneDark,
-      Math.cos(a) * 2.02, 1.68, Math.sin(a) * 2.02, 0, -a + Math.PI / 2, (Math.random() - 0.5) * 0.04);
-    cap.castShadow = true;
-  }
-  // Foot stones + posts that run ground -> roof ridge (they carry the roof)
-  for (const px of [-2.05, 2.05]) {
-    partBox(wellGroup, 0.7, 0.4, 0.7, partMats.stoneDark, px, 0.2, 0);
-    partBox(wellGroup, 0.34, 4.35, 0.34, partMats.darkWood, px, 2.17, 0);
-    // outward foot brace from post base to the ground
-    partBox(wellGroup, 1.5, 0.2, 0.2, partMats.darkWood, px + Math.sign(px) * 0.55, 0.55, 0, 0, 0, Math.sign(px) * 0.75);
-  }
-  // Axle across the posts with rope wraps + crank arm/handle outside +X post
-  partCyl(wellGroup, 0.15, 0.15, 4.8, partMats.midWood, 0, 3.1, 0, 0, 0, Math.PI / 2, 10);
-  for (const wx of [0.08, 0.22, 0.36]) {
-    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 6, 14), partMats.darkWood);
-    wrap.rotation.y = Math.PI / 2;
-    wrap.position.set(wx, 3.1, 0);
-    wellGroup.add(wrap);
-  }
-  partBox(wellGroup, 0.13, 0.72, 0.13, partMats.iron, 2.52, 2.78, 0); // crank arm hangs off the axle end
-  partCyl(wellGroup, 0.06, 0.06, 0.55, partMats.darkWood, 2.78, 2.48, 0, 0, 0, Math.PI / 2, 8); // crank handle
-  // Rope from the axle wraps straight down to the bucket over the shaft
-  partCyl(wellGroup, 0.04, 0.04, 1.15, new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 1 }), 0.22, 2.52, 0, 0, 0, 0, 6);
-  const bucket = new THREE.Group();
-  partCyl(bucket, 0.4, 0.31, 0.55, partMats.midWood, 0, 0, 0, 0, 0, 0, 10);
-  for (const hy of [-0.17, 0.19]) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(hy > 0 ? 0.4 : 0.34, 0.035, 6, 16), partMats.iron);
-    hoop.rotation.x = Math.PI / 2;
-    hoop.position.y = hy;
-    bucket.add(hoop);
-  }
-  const bHandle = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.032, 6, 14, Math.PI), partMats.iron);
-  bHandle.position.y = 0.26;
-  bucket.add(bHandle);
-  bucket.position.set(0.22, 1.66, 0);
-  bucket.rotation.z = 0.05;
-  wellGroup.add(bucket);
-  // Gable roof: two corrugated panels meeting AT the ridge beam, eaves at the
-  // post tops' spread, triangular gable boards closing the ends at the posts
-  const ridgeY = 4.32, eaveY = 3.52, halfD = 1.85;
-  const slopeLen = Math.hypot(halfD, ridgeY - eaveY);
-  const slopeA = Math.atan2(ridgeY - eaveY, halfD);
-  const gableMat = partMats.darkWood.clone();
-  gableMat.side = THREE.DoubleSide;
-  for (const sgn of [-1, 1]) {
-    const sheet = partBox(wellGroup, 5.05, 0.09, slopeLen + 0.15, partMats.rust,
-      0, (ridgeY + eaveY) / 2 + 0.03, sgn * halfD / 2, sgn * slopeA, 0, 0);
-    sheet.castShadow = true;
-    partBox(wellGroup, 5.05, 0.13, 0.12, partMats.darkWood,
-      0, eaveY + 0.02, sgn * (halfD + 0.05), sgn * slopeA, 0, 0); // eave batten
-  }
-  partBox(wellGroup, 5.2, 0.17, 0.3, partMats.darkWood, 0, ridgeY + 0.05, 0); // ridge beam
-  const triShape = new THREE.Shape();
-  triShape.moveTo(-halfD, 0); triShape.lineTo(halfD, 0); triShape.lineTo(0, ridgeY - eaveY);
-  triShape.closePath();
-  for (const px of [-2.05, 2.05]) {
-    const gable = new THREE.Mesh(new THREE.ShapeGeometry(triShape), gableMat);
-    gable.rotation.y = Math.PI / 2;
-    gable.position.set(px, eaveY, 0);
-    gable.castShadow = true;
-    wellGroup.add(gable);
-  }
-}
 wellGroup.position.set(0, 0.55, 0);
-mergePartsByMaterial(wellGroup);
 sceneTownGroup.add(wellGroup);
-const wellFlip = registerFlip(wellGroup, 0, 0, false, 4, false, new THREE.Sphere(new THREE.Vector3(0, 2.6, 0), 4.4));
+const wellFlip = registerFlip(wellGroup, 0, 0, false, 4, false,
+  new THREE.Sphere(new THREE.Vector3(0, 2.6, 0), 4.4));
 colliders.push({ x: 0, z: 0, r: 3.0, flipItem: wellFlip, isForest: false });
+new GLTFLoader().load(`${import.meta.env.BASE_URL}models/well.glb`, (gltf) => {
+  const model = gltf.scene;
+  model.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.userData._transitionItemOwner = wellFlip;
+    }
+  });
+  wellGroup.add(model);
+  sceneTransition.invalidateCache(); // new meshes for the pixel pass
+}, undefined, (err) => console.error('well.glb failed to load', err));
 
 // Static town decor materials (well + spoon) darkened instantly when Town flips behind the camera
 const townStaticMats = [];
