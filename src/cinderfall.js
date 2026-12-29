@@ -2069,7 +2069,7 @@ glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/prince.glb`).then((g) => 
   const model = g.scene;
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(0.98); // 2.95-unit great-helm build -> sprite height
+  wrap.scale.setScalar(1.02); // 2.82-unit wedge-helm build -> sprite height
   wrap.add(model);
   prince.add(wrap);
   princeRig.billboard.visible = false;
