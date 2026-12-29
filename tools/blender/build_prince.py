@@ -86,32 +86,33 @@ def cloth_panel(name, top_center, width, length, tilt, wave_amp=0.04, matl=None)
 
 # ---- stubby legs (joint empties at hips, z=0.78) + chunky boots ----
 for sgn, nm in ((-1, 'legL'), (1, 'legR')):
-    J = B.empty(nm, (sgn * 0.30, 0, 0.78))
+    J = B.empty(nm, (sgn * 0.32, 0, 0.78))
     B.cyl(nm + '_pants', (0, 0, -0.30), 0.15, 0.52, pantsM, r2=0.19, verts=12, parent=J)
     B.cyl(nm + '_bootCuff', (0, 0, -0.56), 0.185, 0.14, bootM, r2=0.17, verts=12, parent=J)
     B.box(nm + '_boot', (0, -0.08, -0.66), (0.34, 0.52, 0.22), bootM, bevel=0.06, parent=J)
     B.box(nm + '_sole', (0, -0.07, -0.755), (0.36, 0.54, 0.05), darkM, bevel=0.02, parent=J)
 
 # ---- tiny torso: skirt, barrel tunic, tabard, belt, scarf ----
-skirt = B.cyl('tunicSkirt', (0, 0, 0.92), 0.56, 0.50, tunic, r2=0.44, verts=18, bevel=0.03)
+skirt = B.cyl('tunicSkirt', (0, 0, 0.98), 0.52, 0.40, tunic, r2=0.46, verts=18, bevel=0.03)
 for v in skirt.data.vertices:
     a = math.atan2(v.co.y, v.co.x)
     sc = 1 + 0.045 * math.sin(a * 14)
     v.co.x *= sc; v.co.y *= sc
     if v.co.z < -0.15:
         v.co.z += math.sin(a * 14) * 0.03
-B.torus('skirtBand', (0, 0, 0.70), 0.55, 0.05, tunicD)
-torsoM = B.cyl('torso', (0, 0, 1.32), 0.46, 0.62, tunic, r2=0.50, verts=18, bevel=0.03)
+B.torus('skirtBand', (0, 0, 0.80), 0.51, 0.05, tunicD)
+torsoM = B.cyl('torso', (0, 0, 1.32), 0.40, 0.62, tunic, r2=0.52, verts=18, bevel=0.03)
 for v in torsoM.data.vertices:
     a = math.atan2(v.co.y, v.co.x)
     sc = 1 + 0.02 * math.sin(a * 9)
     v.co.x *= sc; v.co.y *= sc
+B.ico('shoulders', (0, 0, 1.56), 0.30, tunic, scale=(1.75, 0.85, 0.8))
 B.box('tabard', (0, -0.47, 1.36), (0.58, 0.10, 0.56), tunicD, bevel=0.04)
 for sx in (-1, 1):
     B.box('tabardTrim', (sx * 0.25, -0.51, 1.36), (0.07, 0.06, 0.56), gold, bevel=0.02)
-B.torus('belt', (0, 0, 1.08), 0.50, 0.09, darkM)
-B.box('buckle', (0, -0.55, 1.08), (0.30, 0.07, 0.20), gold, bevel=0.03)
-B.box('beltTip', (0.18, -0.52, 0.92), (0.12, 0.05, 0.26), bootM, rot=(0.15, 0, 0), bevel=0.02)
+B.torus('belt', (0, 0, 1.08), 0.44, 0.09, darkM)
+B.box('buckle', (0, -0.52, 1.08), (0.30, 0.07, 0.20), gold, bevel=0.03)
+B.box('beltTip', (0.18, -0.46, 0.96), (0.12, 0.05, 0.26), bootM, rot=(0.15, 0, 0), bevel=0.02)
 B.torus('scarf', (0, 0, 1.66), 0.28, 0.085, capeM)
 B.sphere('scarfKnot', (0, -0.48, 1.58), 0.09, capeM)
 cloth_panel('scarfTailL', (-0.13, -0.52, 1.60), 0.15, 0.36, -0.18, 0.015)
@@ -120,35 +121,35 @@ B.cyl('neck', (0, 0, 1.86), 0.17, 0.34, skin, verts=12)
 
 # ---- short arms (joint empties at shoulders, z=1.52) + pauldrons ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    J = B.empty(nm, (sgn * 0.60, 0, 1.52))
-    B.ico(nm + '_pauldron', (sgn * 0.03, 0, 0.03), 0.26, steel, scale=(1, 1, 0.82), parent=J)
-    B.cyl(nm + '_sleeve', (sgn * 0.05, 0, -0.24), 0.13, 0.42, tunic, rot=(0, -sgn * 0.12, 0), r2=0.17, verts=12, parent=J)
-    B.torus(nm + '_cuff', (sgn * 0.09, 0, -0.43), 0.135, 0.04, tunicD, parent=J)
-    B.sphere(nm + '_hand', (sgn * 0.10, 0, -0.53), 0.13, skin, parent=J)
+    J = B.empty(nm, (sgn * 0.64, 0, 1.52))
+    B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.03), 0.26, steel, scale=(1, 1, 0.82), parent=J)
+    B.cyl(nm + '_sleeve', (sgn * 0.08, 0, -0.24), 0.13, 0.42, tunicD, rot=(0, -sgn * 0.30, 0), r2=0.17, verts=12, parent=J)
+    B.torus(nm + '_cuff', (sgn * 0.14, 0, -0.43), 0.135, 0.04, tunic, parent=J)
+    B.sphere(nm + '_hand', (sgn * 0.17, 0, -0.50), 0.13, skin, parent=J)
 
 # ---- wooden toy sword in the +X hand (droops down-forward) ----
 ARM_R = bpy.data.objects['armR']
-B.sphere('pommel', (0.09, 0.02, -0.46), 0.07, gold, parent=ARM_R)
-B.cyl('grip', (0.11, -0.03, -0.56), 0.045, 0.24, darkM, rot=(-0.5, 0, 0), verts=10, parent=ARM_R)
-B.box('guard', (0.13, -0.10, -0.68), (0.44, 0.09, 0.10), gold, rot=(-0.5, 0, 0), bevel=0.03, parent=ARM_R)
-B.box('blade', (0.13, -0.27, -1.00), (0.17, 0.05, 0.76), woodM, rot=(-0.5, 0, 0), bevel=0.02, parent=ARM_R)
+B.sphere('pommel', (0.13, 0.02, -0.44), 0.07, gold, parent=ARM_R)
+B.cyl('grip', (0.15, -0.03, -0.53), 0.045, 0.24, darkM, rot=(-0.5, 0, 0), verts=10, parent=ARM_R)
+B.box('guard', (0.17, -0.10, -0.65), (0.44, 0.09, 0.10), gold, rot=(-0.5, 0, 0), bevel=0.03, parent=ARM_R)
+B.box('blade', (0.17, -0.27, -0.97), (0.17, 0.05, 0.76), woodM, rot=(-0.5, 0, 0), bevel=0.02, parent=ARM_R)
 
 # ---- shield on the -X arm ----
 ARM_L = bpy.data.objects['armL']
-B.box('shield', (-0.22, -0.06, -0.42), (0.08, 0.64, 0.78), capeM, bevel=0.03, parent=ARM_L)
+B.box('shield', (-0.26, -0.06, -0.42), (0.08, 0.64, 0.78), capeM, bevel=0.03, parent=ARM_L)
 for zz, nm in ((-0.07, 'shieldRimTop'), (-0.77, 'shieldRimBot')):
-    B.box(nm, (-0.28, -0.06, zz), (0.05, 0.68, 0.09), steelD, bevel=0.02, parent=ARM_L)
+    B.box(nm, (-0.32, -0.06, zz), (0.05, 0.68, 0.09), steelD, bevel=0.02, parent=ARM_L)
 for yy, nm in ((-0.37, 'shieldRimL'), (0.25, 'shieldRimR')):
-    B.box(nm, (-0.28, yy, -0.42), (0.05, 0.09, 0.82), steelD, bevel=0.02, parent=ARM_L)
-B.box('shieldDiamond', (-0.275, -0.06, -0.42), (0.04, 0.32, 0.32), whiteM, rot=(0.785, 0, 0), bevel=0.01, parent=ARM_L)
-B.sphere('shieldBoss', (-0.30, -0.06, -0.42), 0.11, steel, parent=ARM_L)
+    B.box(nm, (-0.32, yy, -0.42), (0.05, 0.09, 0.82), steelD, bevel=0.02, parent=ARM_L)
+B.box('shieldDiamond', (-0.315, -0.06, -0.42), (0.04, 0.32, 0.32), whiteM, rot=(0.785, 0, 0), bevel=0.01, parent=ARM_L)
+B.sphere('shieldBoss', (-0.34, -0.06, -0.42), 0.11, steel, parent=ARM_L)
 B.torus('shieldStrap', (-0.08, -0.06, -0.42), 0.17, 0.035, darkM, rot=(0, math.pi / 2, 0), parent=ARM_L)
 
 # ---- cape: clasp + stepped panels down the back ----
 for sx in (-1, 1):
-    B.sphere('capeClasp', (sx * 0.30, 0.42, 1.60), 0.08, gold)
-cloth_panel('capeTop', (0, 0.45, 1.68), 0.84, 0.98, 0.38, 0.04)
-cloth_panel('capeBot', (0, 0.54, 1.28), 0.76, 0.88, 0.48, 0.05)
+    B.sphere('capeClasp', (sx * 0.36, 0.44, 1.66), 0.08, gold)
+cloth_panel('capeTop', (0, 0.48, 1.68), 1.15, 1.02, 0.40, 0.045)
+cloth_panel('capeBot', (0, 0.58, 1.24), 1.05, 0.92, 0.50, 0.05)
 
 # ---- head joint: BIG chibi head peeking under a big helmet ----
 H = B.empty('head', (0, 0, 2.00))
@@ -201,6 +202,7 @@ def shoot(name, loc):
 shoot('front', (0, -6.2, 1.6))
 shoot('threequarter', (4.2, -4.6, 2.2))
 shoot('side', (6.2, 0, 1.5))
+shoot('back', (0, 6.2, 1.6))
 mins = Vector((1e9, 1e9, 1e9)); maxs = Vector((-1e9, -1e9, -1e9))
 for o in bpy.data.objects:
     if o.type == 'MESH':
