@@ -38,10 +38,8 @@ mailM  = F('pr_mail', (0.46, 0.48, 0.51), 0.26, 112, cell=2)
 for sgn, nm in ((-1, 'legL'), (1, 'legR')):
     J = B.empty(nm, (sgn * 0.30, 0, 0.78))
     B.cyl(nm + '_pants', (0, 0, -0.30), 0.15, 0.52, pantsM, r2=0.19, verts=12, parent=J)
-    B.torus(nm + '_kneeWrap', (0, 0, -0.44), 0.16, 0.045, darkM, parent=J)
     B.cyl(nm + '_bootCuff', (0, 0, -0.56), 0.185, 0.14, bootM, r2=0.17, verts=12, parent=J)
     B.box(nm + '_boot', (0, -0.08, -0.66), (0.34, 0.52, 0.22), bootM, bevel=0.06, parent=J)
-    B.box(nm + '_toeCap', (0, -0.27, -0.69), (0.32, 0.14, 0.16), darkM, bevel=0.05, parent=J)
     B.box(nm + '_sole', (0, -0.07, -0.755), (0.36, 0.54, 0.05), darkM, bevel=0.02, parent=J)
 
 # ---- tiny torso: skirt, barrel tunic, tabard, belt, scarf ----
@@ -58,7 +56,7 @@ B.torus('scarf', (0, 0, 1.66), 0.28, 0.085, capeM)
 B.sphere('scarfKnot', (0, -0.48, 1.58), 0.09, capeM)
 for sx in (-1, 1):
     B.box('scarfTail', (sx * 0.13, -0.55, 1.38), (0.15, 0.05, 0.36), capeM, rot=(0.08, -sx * 0.22, 0), bevel=0.02)
-B.cyl('neck', (0, 0, 1.70), 0.16, 0.22, skin, verts=12)
+B.cyl('neck', (0, 0, 1.86), 0.17, 0.34, skin, verts=12)
 
 # ---- short arms (joint empties at shoulders, z=1.52) + pauldrons ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
@@ -96,14 +94,12 @@ for sx in (-1, 1):
     B.box('capeShoulder', (sx * 0.38, 0.34, 1.58), (0.34, 0.50, 0.08), capeM, rot=(0.35, 0, 0), bevel=0.03)
 
 # ---- head joint: BIG chibi head peeking under a big helmet ----
-H = B.empty('head', (0, 0, 1.78))
+H = B.empty('head', (0, 0, 2.00))
 B.torus('mailCollar', (0, 0, -0.14), 0.33, 0.08, mailM, parent=H)
 B.sphere('face', (0, 0, 0.03), 0.47, skin, parent=H)
 for sx in (-1, 1):
-    B.sphere('ear', (sx * 0.45, 0.03, -0.03), 0.12, skin, parent=H)
     B.ico('hairTuft', (sx * 0.40, 0.21, -0.11), 0.22, hairM, scale=(0.8, 0.8, 1.15), parent=H)
-    B.sphere('eye', (sx * 0.17, -0.42, 0.06), 0.07, eyeM, parent=H)
-    B.box('brow', (sx * 0.18, -0.45, 0.15), (0.20, 0.05, 0.055), hairM, rot=(0, sx * 0.5, 0), bevel=0.015, parent=H)
+    B.ico('eye', (sx * 0.17, -0.445, 0.08), 0.08, eyeM, scale=(1, 0.3, 1.1), parent=H)
     B.ico('cheek', (sx * 0.29, -0.35, -0.12), 0.085, pinkM, scale=(1, 0.4, 1), parent=H)
     B.box('cheekGuard', (sx * 0.49, 0.08, 0.08), (0.09, 0.40, 0.40), steel, rot=(0, -sx * 0.15, 0), bevel=0.04, parent=H)
     B.box('mouthSeg', (sx * 0.06, -0.425, -0.16), (0.14, 0.04, 0.05), darkM, rot=(0, sx * 0.35, 0), bevel=0.015, parent=H)
@@ -115,8 +111,6 @@ B.cyl('helmetBand', (0, 0.10, 0.28), 0.58, 0.11, steelD, verts=28, parent=H)
 B.torus('helmetBrim', (0, 0.10, 0.23), 0.59, 0.06, steel, rot=(0.10, 0, 0), parent=H)
 B.box('nasal', (0, -0.485, 0.10), (0.12, 0.05, 0.36), steelD, rot=(0.10, 0, 0), bevel=0.02, parent=H)
 B.box('crest', (0, 0.12, 0.80), (0.10, 0.70, 0.18), steelD, rot=(-0.15, 0, 0), bevel=0.025, parent=H)
-for a in (-1.5, -1.0, -0.5, 0.5, 1.0, 1.5):
-    B.sphere('rivet', (0.575 * math.sin(a), 0.10 - 0.575 * math.cos(a), 0.28), 0.04, gold, parent=H)
 for loc, r, sc, rx in [((0, -0.22, 0.90), 0.20, (0.32, 1.1, 0.9), 0.10), ((0, 0.0, 0.98), 0.22, (0.32, 1.15, 1.0), 0.25),
                        ((0, 0.24, 0.95), 0.20, (0.32, 1.15, 0.95), 0.40), ((0, 0.44, 0.85), 0.18, (0.32, 1.2, 0.85), 0.55),
                        ((0, 0.62, 0.72), 0.15, (0.32, 1.2, 0.8), 0.70)]:

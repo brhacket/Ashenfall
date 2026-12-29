@@ -168,7 +168,20 @@ class Builder:
         e.parent = parent or self.root
         return e
 
+def _smooth_all():
+    # Cartoon-smooth shading WITHOUT adding polygons: smooth normals on every
+    # mesh + edge-split modifier keeps only >55-degree edges hard (cube
+    # corners), so bevels and curves shade soft while boxes stay boxy.
+    for o in bpy.data.objects:
+        if o.type != 'MESH':
+            continue
+        for poly in o.data.polygons:
+            poly.use_smooth = True
+        m = o.modifiers.new('smoothEdges', 'EDGE_SPLIT')
+        m.split_angle = math.radians(55)
+
 def save_export(name):
+    _smooth_all()
     bpy.ops.wm.save_as_mainfile(filepath=f'{ROOT}/assets/blender/{name}.blend')
     bpy.ops.export_scene.gltf(filepath=f'{ROOT}/assets/models/{name}.glb',
                               export_format='GLB', export_apply=True,
