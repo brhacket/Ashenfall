@@ -43,8 +43,8 @@ steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.6
 bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.74, 0.75, 0.73)), 117), rough=0.50, metal=0.60, nstr=0.10)
 steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.58, metal=0.50, nstr=0.10)
 steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.41, 0.40, 0.39)), 115), rough=0.60, metal=0.50, nstr=0.10)
-armorDk  = F('pr_armorDk', (0.37, 0.37, 0.41), 0.12, 116, cell=3)   # torso / arms
-armorIn  = F('pr_armorIn', (0.26, 0.26, 0.29), 0.12, 118, cell=3)   # gauntlets / boots / shield face
+armorDk  = mat('pr_armorDk', tex=make_image('pr_armorDkTex', 256, steel_painter((0.34, 0.34, 0.37)), 116), rough=0.58, metal=0.55, nstr=0.15)  # torso / arms
+armorIn  = mat('pr_armorIn', tex=make_image('pr_armorInTex', 256, steel_painter((0.24, 0.24, 0.27)), 118), rough=0.62, metal=0.50, nstr=0.15)  # boots / shield face
 redM     = F('pr_red', (0.68, 0.17, 0.13), 0.12, 119, cell=3)       # plume / emblem
 holeM    = mat('pr_hole', color=(0.04, 0.04, 0.05), rough=0.95)
 gemM     = mat('pr_gem', color=(0.50, 0.07, 0.04), rough=0.35, emissive=(0.45, 0.04, 0.02), estr=0.25)
@@ -67,17 +67,17 @@ B.ico('bandSkirt', (0, 0, 0.66), 0.47, steelD, scale=(1.03, 0.88, 0.42))
 
 # ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.48, 0))
+    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.55, 0))
     B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, armorDk, scale=(1.05, 1.0, 0.82), parent=SH)
     B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.16, 0.34, armorDk, r2=0.18, verts=14, parent=SH)
-    EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.65, 0, 0), parent=SH)
+    EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.45, 0, 0), parent=SH)
     B.cyl(nm + '_gauntlet', (sgn * 0.02, 0, -0.20), 0.20, 0.40, armorDk, r2=0.23, verts=14, parent=EL)
     B.torus(nm + '_cuff', (sgn * 0.02, 0, -0.37), 0.215, 0.055, armorDk, parent=EL)
     B.ico(nm + '_fist', (sgn * 0.03, -0.01, -0.48), 0.21, armorDk, scale=(1, 1, 1.15), parent=EL)
 
 # ---- SWORD (right fist): chunky short blade pointing up-forward ----
 ER = bpy.data.objects['armRElbow']
-SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0.55, 0.05), parent=ER)
+SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0.85, 0.05), parent=ER)
 B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
 B.sphere('pommel', (0, 0, -0.20), 0.06, steelD, parent=SWD)
 B.ico('gauntGem', (0.23, -0.02, -0.46), 0.065, gemM, scale=(0.55, 1, 1), parent=ER)
@@ -99,7 +99,7 @@ def shield_mesh(name, s, material, parent, xoff):
     return B._finish(o, name, material, 0, parent)
 
 EL2 = bpy.data.objects['armLElbow']
-SHD = B.empty('shieldMount', (-0.23, -0.05, -0.25), parent=EL2)
+SHD = B.empty('shieldMount', (-0.38, -0.19, -0.44), parent=EL2)
 # aim the shield face forward-left in WORLD space (decorative normal is local -X)
 bpy.context.view_layer.update()
 Xv = Vector((0.55, 0.83, 0)).normalized()
