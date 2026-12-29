@@ -9,6 +9,7 @@
 import bpy, math, sys
 sys.path.insert(0, '/home/user/Ashenfall/tools/blender')
 from lib_build import *
+from lib_build import _noise2
 from mathutils import Vector, Matrix
 
 reset()
@@ -17,13 +18,33 @@ B = Builder('Prince')
 def F(name, col, amp=0.16, seed=7, cell=5):
     return mat(name, tex=make_image(name + 'Tex', 128, felt_painter(col, amp, cell), seed))
 
-steel    = mat('pr_steel', tex=make_image('pr_steelTex', 128, felt_painter((0.66, 0.68, 0.70), 0.10, 3), 113), rough=0.48, metal=0.78, nstr=0.30)
-bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 128, felt_painter((0.78, 0.79, 0.80), 0.08, 3), 117), rough=0.42, metal=0.72, nstr=0.25)
-steelMid = F('pr_steelMid', (0.47, 0.49, 0.52), 0.14, 114, cell=3)
-steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 128, felt_painter((0.34, 0.36, 0.39), 0.12, 3), 115), rough=0.55, metal=0.80, nstr=0.30)
-armorDk  = F('pr_armorDk', (0.29, 0.29, 0.32), 0.18, 116, cell=2)   # torso / arms
-armorIn  = F('pr_armorIn', (0.19, 0.19, 0.22), 0.18, 118, cell=2)   # gauntlets / boots
-redM     = F('pr_red', (0.62, 0.20, 0.16), 0.16, 119, cell=2)       # plume / emblem
+def steel_painter(base):
+    # brushed steel: horizontal streak bands + soft mottle + scratches + dents.
+    # Low-frequency only, so it reads as painted metal, not concrete static.
+    def f(a, rng, s):
+        streak = _noise2(rng, s, 32, 3)
+        mottle = _noise2(rng, s, 48, 48)
+        grain = rng.random((s, s)).astype(np.float32)
+        shade = 0.90 + streak * 0.08 + (mottle - 0.5) * 0.08 + grain * 0.04
+        for _ in range(12):  # scratches
+            y = int(rng.integers(0, s)); x0 = int(rng.integers(0, max(2, s - 40)))
+            ln = int(rng.integers(20, 90))
+            shade[y:y + 1, x0:min(s, x0 + ln)] *= 0.72
+        yy, xx = np.mgrid[0:s, 0:s]
+        for _ in range(8):   # soft dents
+            cx, cy = rng.integers(0, s, 2); r = float(rng.integers(5, 12))
+            d2 = (xx - cx) ** 2 + (yy - cy) ** 2
+            shade[d2 < r * r] *= 0.85
+        a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
+    return f
+
+steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.68, 0.69, 0.70)), 113), rough=0.46, metal=0.38, nstr=0.18)
+bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.84, 0.85, 0.86)), 117), rough=0.40, metal=0.35, nstr=0.15)
+steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.54, 0.56, 0.59)), 114), rough=0.52, metal=0.40, nstr=0.18)
+steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.41, 0.43, 0.46)), 115), rough=0.52, metal=0.40, nstr=0.18)
+armorDk  = F('pr_armorDk', (0.37, 0.37, 0.41), 0.12, 116, cell=3)   # torso / arms
+armorIn  = F('pr_armorIn', (0.26, 0.26, 0.29), 0.12, 118, cell=3)   # gauntlets / boots / shield face
+redM     = F('pr_red', (0.68, 0.17, 0.13), 0.12, 119, cell=3)       # plume / emblem
 holeM    = mat('pr_hole', color=(0.04, 0.04, 0.05), rough=0.95)
 gemM     = mat('pr_gem', color=(0.62, 0.08, 0.04), rough=0.30, emissive=(0.55, 0.05, 0.02), estr=0.5)
 
@@ -47,7 +68,7 @@ B.box('chestStrip', (0, -0.50, 1.05), (0.07, 0.05, 0.55), steelMid, bevel=0.02)
 
 # ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.45, -sgn * 0.14, 0))
+    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.45, -sgn * 0.20, 0))
     B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, steelMid, scale=(1.05, 1.0, 0.82), parent=SH)
     B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.145, 0.34, armorDk, r2=0.165, verts=14, parent=SH)
     EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -1.15, 0, 0), parent=SH)
@@ -57,14 +78,14 @@ for sgn, nm in ((-1, 'armL'), (1, 'armR')):
 
 # ---- SWORD (right fist): chunky short blade pointing up-forward ----
 ER = bpy.data.objects['armRElbow']
-SWD = B.empty('sword', (0.03, -0.03, -0.46), rot=(2.20, 0, 0.12), parent=ER)
+SWD = B.empty('sword', (0.03, -0.03, -0.46), rot=(2.20, 0, 0.30), parent=ER)
 B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
 B.sphere('pommel', (0, 0, -0.26), 0.09, steelD, parent=SWD)
 B.ico('gauntGem', (0.20, -0.02, -0.40), 0.06, gemM, scale=(0.55, 1, 1), parent=ER)
 B.box('guard', (0, 0, 0.15), (0.13, 0.56, 0.13), steelD, bevel=0.04, parent=SWD)
 for sy in (-1, 1):
     B.ico('guardEnd', (0, sy * 0.28, 0.15), 0.07, steelD, parent=SWD)
-B.box('blade', (0, 0, 0.60), (0.07, 0.34, 0.92), bladeM, bevel=0.03, parent=SWD)
+B.box('blade', (0, 0, 0.66), (0.07, 0.34, 1.04), bladeM, bevel=0.03, parent=SWD)
 
 # ---- SHIELD (left forearm): heater shield, dark face, light rim, red emblem ----
 def shield_mesh(name, s, material, parent, xoff):
@@ -92,6 +113,9 @@ shield_mesh('shieldRim', 1.13, steelMid, SHD, 0.015)
 shield_mesh('shieldFace', 1.0, armorIn, SHD, -0.02)
 B.ico('shieldEmblem', (-0.075, 0, 0.10), 0.11, redM, scale=(0.3, 1.1, 1.35), parent=SHD)
 B.sphere('shieldBoss', (-0.08, 0, 0.32), 0.06, steelMid, parent=SHD)
+B.sphere('shieldBossBack', (0.09, 0, 0.05), 0.09, steelD, parent=SHD)
+for (ryy, rzz) in [(0.30, 0.30), (-0.30, 0.30), (0.28, -0.25), (-0.28, -0.25)]:
+    B.ico('shieldRivet', (0.075, ryy, rzz), 0.04, steelD, parent=SHD)
 
 # ---- HEAD JOINT + the great helm (faceted custom mesh, no face inside) ----
 H = B.empty('head', (0, 0, 1.40))
@@ -137,6 +161,8 @@ bpy.ops.object.select_all(action='DESELECT')
 band.select_set(True); bpy.context.view_layer.objects.active = band
 bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 B.box('frontStrip', (0, -0.55, 0.94), (0.055, 0.035, 0.55), steelD, rot=(-0.345, 0, 0), bevel=0.015, parent=HJ)
+B.box('backStripLow', (0, 0.645, 0.40), (0.055, 0.035, 0.55), steelD, rot=(-0.245, 0, 0), bevel=0.015, parent=HJ)
+B.box('backStripUp', (0, 0.645, 0.97), (0.055, 0.035, 0.55), steelD, rot=(0.236, 0, 0), bevel=0.015, parent=HJ)
 
 def panel_x(y, z):
     # approx half-width of the side panel at (y,z): bilinear along bottom/top edges
