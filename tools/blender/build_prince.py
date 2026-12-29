@@ -153,26 +153,27 @@ cloth_panel('capeBot', (0, 0.54, 1.28), 0.76, 0.88, 0.48, 0.05)
 
 # ---- head joint: BIG chibi head peeking under a big helmet ----
 H = B.empty('head', (0, 0, 2.00))
+HJ = B.empty('helmet', (0, 0.12, 0.22), parent=H)
 B.torus('mailCollar', (0, 0, -0.14), 0.33, 0.08, mailM, parent=H)
 B.sphere('face', (0, 0, 0.03), 0.47, skin, parent=H)
 for sx in (-1, 1):
     B.ico('hairTuft', (sx * 0.40, 0.21, -0.11), 0.22, hairM, scale=(0.8, 0.8, 1.15), parent=H)
-    B.ico('eye', (sx * 0.17, -0.445, 0.08), 0.08, eyeM, scale=(1, 0.3, 1.1), parent=H)
+    B.ico('eye', (sx * 0.17, -0.445, 0.08), 0.055, eyeM, scale=(1, 0.3, 1.15), parent=H)
     B.ico('cheek', (sx * 0.29, -0.35, -0.12), 0.085, pinkM, scale=(1, 0.4, 1), parent=H)
-    B.box('cheekGuard', (sx * 0.49, 0.08, 0.08), (0.09, 0.40, 0.40), steel, rot=(0, -sx * 0.15, 0), bevel=0.04, parent=H)
+    B.box('cheekGuard', (sx * 0.52, -0.04, -0.14), (0.09, 0.44, 0.44), steel, rot=(0, -sx * 0.15, 0), bevel=0.04, parent=HJ)
 B.ico('hairBack', (0, 0.36, -0.14), 0.25, hairM, scale=(1.1, 0.8, 1.1), parent=H)
 B.sphere('nose', (0, -0.46, -0.08), 0.07, skin, parent=H)
 B.ico('mouth', (0, -0.40, -0.25), 0.04, eyeM, scale=(0.75, 0.35, 1.15), parent=H)
 # helmet: dome + band + brim + nasal + crest with plume
-B.sphere('helmet', (0, 0.12, 0.28), 0.57, steel, parent=H)
-B.cyl('helmetBand', (0, 0.10, 0.28), 0.58, 0.11, steelD, verts=28, parent=H)
-B.torus('helmetBrim', (0, 0.10, 0.23), 0.59, 0.06, steel, rot=(0.10, 0, 0), parent=H)
-B.box('nasal', (0, -0.485, 0.10), (0.12, 0.05, 0.36), steelD, rot=(0.10, 0, 0), bevel=0.02, parent=H)
-B.box('crest', (0, 0.12, 0.80), (0.10, 0.70, 0.18), steelD, rot=(-0.15, 0, 0), bevel=0.025, parent=H)
-for loc, r, sc, rx in [((0, -0.22, 0.90), 0.20, (0.32, 1.1, 0.9), 0.10), ((0, 0.0, 0.98), 0.22, (0.32, 1.15, 1.0), 0.25),
-                       ((0, 0.24, 0.95), 0.20, (0.32, 1.15, 0.95), 0.40), ((0, 0.44, 0.85), 0.18, (0.32, 1.2, 0.85), 0.55),
-                       ((0, 0.62, 0.72), 0.15, (0.32, 1.2, 0.8), 0.70)]:
-    B.ico('plume', loc, r, capeM, scale=sc, rot=(rx, 0, 0), parent=H)
+B.sphere('helmet', (0, 0.04, 0.12), 0.63, steel, parent=HJ)
+B.cyl('helmetBand', (0, 0.02, 0.10), 0.64, 0.11, steelD, verts=28, parent=HJ)
+B.torus('helmetBrim', (0, 0.0, 0.03), 0.68, 0.065, steel, rot=(0.10, 0, 0), parent=HJ)
+B.box('nasal', (0, -0.61, -0.10), (0.12, 0.05, 0.40), steelD, rot=(0.10, 0, 0), bevel=0.02, parent=HJ)
+B.box('crest', (0, 0.02, 0.68), (0.10, 0.78, 0.20), steelD, rot=(-0.15, 0, 0), bevel=0.025, parent=HJ)
+for loc, r, sc, rx in [((0, -0.34, 0.79), 0.20, (0.32, 1.1, 0.9), 0.10), ((0, -0.12, 0.87), 0.22, (0.32, 1.15, 1.0), 0.25),
+                       ((0, 0.12, 0.84), 0.20, (0.32, 1.15, 0.95), 0.40), ((0, 0.32, 0.74), 0.18, (0.32, 1.2, 0.85), 0.55),
+                       ((0, 0.50, 0.61), 0.15, (0.32, 1.2, 0.8), 0.70)]:
+    B.ico('plume', loc, r, capeM, scale=sc, rot=(rx, 0, 0), parent=HJ)
 
 save_export('prince')
 print('PRINCE parts', len(B.parts))

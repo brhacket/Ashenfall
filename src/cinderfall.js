@@ -2063,29 +2063,30 @@ let princeFacing = 0; // radians (0 = +Z toward default camera)
 // 3D KNIGHT PRINCE — Blender-modeled (tools/blender/build_prince.py), joints
 // preserved so he walks on the same cycle. The 2D sprite stays visible until
 // the GLB lands (and forever if it fails) — instant fallback, never a hole.
-const prince3D = { ready: false, wrap: null, armL: null, armR: null, legL: null, legR: null, head: null, base: {}, angle: 0 };
+const prince3D = { ready: false, wrap: null, armL: null, armR: null, legL: null, legR: null, head: null, helmet: null, base: {}, angle: 0 };
 glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/prince.glb`).then((g) => {
   const model = g.scene;
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(0.89); // 3.26-unit chibi build (plume) -> sprite height
+  wrap.scale.setScalar(0.86); // 3.37-unit chibi build (big helmet + plume) -> sprite height
   wrap.add(model);
   prince.add(wrap);
   princeRig.billboard.visible = false;
   princeRig.blob.visible = false;
   prince3D.wrap = wrap;
-  for (const j of ['armL', 'armR', 'legL', 'legR', 'head']) {
+  for (const j of ['armL', 'armR', 'legL', 'legR', 'head', 'helmet']) {
     prince3D[j] = model.getObjectByName(j);
     if (prince3D[j]) prince3D.base[j] = prince3D[j].quaternion.clone();
   }
   prince3D.ready = true;
 }).catch((e) => console.error('prince.glb failed', e));
 const _jointQ = new THREE.Quaternion();
-function applyJoint(joint, base, ax, ay, az, ayaw) {
+const _jointE = new THREE.Euler();
+function applyJoint(joint, base, rx, ry, rz) {
   if (!joint || !base) return;
-  _jointQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), ax);
-  const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ayaw);
-  joint.quaternion.copy(base).multiply(yawQ).multiply(_jointQ);
+  _jointE.set(rx || 0, ry || 0, rz || 0);
+  _jointQ.setFromEuler(_jointE);
+  joint.quaternion.copy(base).multiply(_jointQ);
 }
 
 
@@ -3384,7 +3385,12 @@ function updatePrinceSprite(dt, isMoving, t) {
     applyJoint(prince3D.legR, prince3D.base.legR, -sw * 0.55 * swingAmt, 0, 0, 0);
     applyJoint(prince3D.head, prince3D.base.head,
       Math.sin(walkPhase * 2) * 0.04 * swingAmt + Math.sin(t * 2.2) * 0.03 * (1 - swingAmt),
-      0, 0, Math.sin(t * 0.7) * 0.07 * (1 - swingAmt));
+      0, Math.sin(t * 0.7) * 0.07 * (1 - swingAmt));
+    // the oversized helmet jiggles on his head as he walks (lagged bounce + roll)
+    applyJoint(prince3D.helmet, prince3D.base.helmet,
+      Math.sin(walkPhase * 2 - 1.1) * 0.055 * swingAmt + Math.sin(t * 1.7) * 0.008,
+      Math.sin(walkPhase * 2 - 1.5) * 0.045 * swingAmt + Math.sin(t * 0.9) * 0.008,
+      0);
     return;
   }
 
