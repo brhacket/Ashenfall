@@ -127,10 +127,10 @@ HJ = B.empty('helmet', (0, 0.03, 0.0), rot=(0.18, 0, 0), parent=H)
 # forward as the crease. Coherent rings = clean composed surface.
 LEVELS = [  # z, halfW, frontY, backY, frontCentreY, backCentreY
     (0.12, 0.50, -0.52, 0.50, -0.54, 0.54),
-    (0.45, 0.56, -0.56, 0.56, -0.58, 0.60),
-    (0.80, 0.55, -0.50, 0.57, -0.78, 0.61),  # nose spike pushes forward here
-    (1.05, 0.50, -0.38, 0.55, -0.50, 0.58),
-    (1.22, 0.42, -0.28, 0.48, -0.36, 0.50),
+    (0.40, 0.56, -0.56, 0.56, -0.58, 0.60),
+    (0.70, 0.55, -0.50, 0.57, -0.78, 0.61),  # nose spike pushes forward here
+    (0.92, 0.50, -0.38, 0.55, -0.50, 0.58),
+    (1.07, 0.42, -0.28, 0.48, -0.36, 0.50),
 ]
 GRID = []
 for (z, hw, fy, by, fcy, bcy) in LEVELS:
@@ -138,7 +138,7 @@ for (z, hw, fy, by, fcy, bcy) in LEVELS:
     GRID.append([Vector((-hw * 0.82, fy, z)), Vector((0, fcy, z)), Vector((hw * 0.82, fy, z)),
                  Vector((hw, sy, z)), Vector((hw * 0.82, by, z)), Vector((0, bcy, z)),
                  Vector((-hw * 0.82, by, z)), Vector((-hw, sy, z))])
-APEX = Vector((0, 0.08, 1.34))
+APEX = Vector((0, 0.08, 1.17))
 CAPC = Vector((0, -0.02, 0.08))
 verts = [p for row in GRID for p in row] + [APEX, CAPC]
 def gi(j, i):
@@ -234,7 +234,7 @@ for sgn in (1, -1):
     B.ico('rivet', tuple(rp), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
 
 # little red crest bumps along the rear ridge (melt into one crest in the sculpt pass)
-for loc in [(-0.06, 0.44, 1.27), (0.02, 0.48, 1.29), (0.10, 0.44, 1.26)]:
+for loc in [(-0.06, 0.44, 1.11), (0.02, 0.48, 1.13), (0.10, 0.44, 1.10)]:
     B.ico('plumeBump', loc, 0.065, redM, scale=(0.9, 0.9, 1.0), parent=HJ)
 
 # ---- SCULPT: join same-material parts per body region, voxel-remesh into
