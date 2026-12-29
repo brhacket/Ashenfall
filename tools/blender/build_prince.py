@@ -16,32 +16,33 @@ reset()
 B = Builder('Prince')
 
 def F(name, col, amp=0.16, seed=7, cell=5):
-    return mat(name, tex=make_image(name + 'Tex', 128, felt_painter(col, amp, cell), seed))
+    return mat(name, tex=make_image(name + 'Tex', 256, felt_painter(col, amp, cell), seed), nstr=0.35)
 
 def steel_painter(base):
-    # brushed steel: horizontal streak bands + soft mottle + scratches + dents.
-    # Low-frequency only, so it reads as painted metal, not concrete static.
+    # smooth painted steel: large soft tonal variation + fine soft grain,
+    # no blocky noise cells and no regular streak striping.
+    def smooth_noise(rng, s, cells):
+        g = rng.random((cells, cells)).astype(np.float32)
+        yy = np.linspace(0, cells - 1, s); xx = np.linspace(0, cells - 1, s)
+        y0 = np.floor(yy).astype(int); x0 = np.floor(xx).astype(int)
+        y1 = np.minimum(y0 + 1, cells - 1); x1 = np.minimum(x0 + 1, cells - 1)
+        fy = (yy - y0)[:, None].astype(np.float32); fx = (xx - x0)[None, :].astype(np.float32)
+        top = g[y0][:, x0] * (1 - fx) + g[y0][:, x1] * fx
+        bot = g[y1][:, x0] * (1 - fx) + g[y1][:, x1] * fx
+        return (top * (1 - fy) + bot * fy).astype(np.float32)
     def f(a, rng, s):
-        streak = _noise2(rng, s, 48, 6)
-        mottle = _noise2(rng, s, 48, 48)
-        grain = rng.random((s, s)).astype(np.float32)
-        shade = 0.92 + streak * 0.035 + (mottle - 0.5) * 0.10 + grain * 0.02
-        for _ in range(12):  # scratches
+        shade = 0.90 + smooth_noise(rng, s, 5) * 0.10 + smooth_noise(rng, s, 42) * 0.055
+        for _ in range(6):  # scratches
             y = int(rng.integers(0, s)); x0 = int(rng.integers(0, max(2, s - 40)))
             ln = int(rng.integers(20, 90))
             shade[y:y + 1, x0:min(s, x0 + ln)] *= 0.85
-        yy, xx = np.mgrid[0:s, 0:s]
-        for _ in range(0):   # soft dents (removed: read as ghost holes)
-            cx, cy = rng.integers(0, s, 2); r = float(rng.integers(5, 12))
-            d2 = (xx - cx) ** 2 + (yy - cy) ** 2
-            shade[d2 < r * r] *= 0.93
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
     return f
 
-steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.58, 0.57, 0.55)), 113), rough=0.58, metal=0.28, nstr=0.12)
-bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.62, 0.63, 0.62)), 117), rough=0.55, metal=0.30, nstr=0.12)
-steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.58, metal=0.30, nstr=0.12)
-steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.40, 0.39, 0.38)), 115), rough=0.58, metal=0.30, nstr=0.12)
+steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.58, 0.57, 0.55)), 113), rough=0.66, metal=0.15, nstr=0.10)
+bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.62, 0.63, 0.62)), 117), rough=0.60, metal=0.20, nstr=0.10)
+steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.62, metal=0.20, nstr=0.10)
+steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.40, 0.39, 0.38)), 115), rough=0.62, metal=0.20, nstr=0.10)
 armorDk  = F('pr_armorDk', (0.37, 0.37, 0.41), 0.12, 116, cell=3)   # torso / arms
 armorIn  = F('pr_armorIn', (0.26, 0.26, 0.29), 0.12, 118, cell=3)   # gauntlets / boots / shield face
 redM     = F('pr_red', (0.68, 0.17, 0.13), 0.12, 119, cell=3)       # plume / emblem
@@ -63,24 +64,22 @@ B.ico('chest', (0, 0, 0.98), 0.50, armorDk, scale=(1.02, 0.86, 0.88))
 B.ico('belly', (0, -0.01, 0.76), 0.44, armorDk, scale=(1.04, 0.88, 0.82))
 B.ico('backHump', (0, 0.16, 1.05), 0.36, armorDk, scale=(1.0, 0.8, 0.9))
 B.ico('bandSkirt', (0, 0, 0.66), 0.47, steelD, scale=(1.03, 0.88, 0.42))
-B.ico('chestPlate', (0, -0.415, 1.08), 0.34, steelD, scale=(1.05, 0.28, 1.25))
-B.box('chestStrip', (0, -0.50, 1.05), (0.07, 0.05, 0.55), steelMid, bevel=0.02)
 
 # ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
     SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.38, 0))
-    B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, steelMid, scale=(1.05, 1.0, 0.82), parent=SH)
+    B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, armorDk, scale=(1.05, 1.0, 0.82), parent=SH)
     B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.16, 0.34, armorDk, r2=0.18, verts=14, parent=SH)
     EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.65, 0, 0), parent=SH)
-    B.cyl(nm + '_gauntlet', (sgn * 0.02, 0, -0.20), 0.20, 0.40, armorIn, r2=0.23, verts=14, parent=EL)
-    B.torus(nm + '_cuff', (sgn * 0.02, 0, -0.37), 0.215, 0.055, armorIn, parent=EL)
-    B.ico(nm + '_fist', (sgn * 0.03, -0.01, -0.48), 0.21, armorIn, scale=(1, 1, 1.15), parent=EL)
+    B.cyl(nm + '_gauntlet', (sgn * 0.02, 0, -0.20), 0.20, 0.40, armorDk, r2=0.23, verts=14, parent=EL)
+    B.torus(nm + '_cuff', (sgn * 0.02, 0, -0.37), 0.215, 0.055, armorDk, parent=EL)
+    B.ico(nm + '_fist', (sgn * 0.03, -0.01, -0.48), 0.21, armorDk, scale=(1, 1, 1.15), parent=EL)
 
 # ---- SWORD (right fist): chunky short blade pointing up-forward ----
 ER = bpy.data.objects['armRElbow']
 SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0, 0.05), parent=ER)
 B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
-B.sphere('pommel', (0, 0, -0.26), 0.09, steelD, parent=SWD)
+B.sphere('pommel', (0, 0, -0.20), 0.06, steelD, parent=SWD)
 B.ico('gauntGem', (0.23, -0.02, -0.46), 0.065, gemM, scale=(0.55, 1, 1), parent=ER)
 SUB = B.empty('bladeFlat', (0, 0, 0.10), rot=(0, 0, 0.35), parent=SWD)
 B.box('guard', (0, 0, 0.05), (0.14, 0.52, 0.14), steelD, bevel=0.04, parent=SUB)
@@ -123,39 +122,38 @@ H = B.empty('head', (0, 0, 1.28))
 B.torus('collarWrap', (0, 0, 0.02), 0.27, 0.085, armorIn, parent=H)
 HJ = B.empty('helmet', (0, 0.03, 0.0), rot=(0.18, 0, 0), parent=H)
 
-# Wedge great helm from the painting: big flat side pentagons, front faces
-# tapering down to a chin point, top ridge peaking at the back, and a
-# diagonal centre crease running from the ridge front down to the chin.
-FL = (-0.42, -0.52, 0.16); FR = (0.42, -0.52, 0.16); C0 = (0, -0.62, 0.10)
-FTL = (-0.48, -0.18, 1.02); FTR = (0.48, -0.18, 1.02); RP = (0, -0.30, 1.05)
-BTL = (-0.50, 0.45, 1.16); BTR = (0.50, 0.45, 1.16); RB = (0, 0.52, 1.22)
-BML = (-0.56, 0.55, 0.85); BMR = (0.56, 0.55, 0.85)
-BBL = (-0.50, 0.48, 0.14); BBR = (0.50, 0.48, 0.14); BC = (0, 0.52, 0.12)
-SLm = (-0.54, -0.05, 0.14); SRm = (0.54, -0.05, 0.14)
-NAMES = ['FL', 'FR', 'C0', 'FTL', 'FTR', 'RP', 'BTL', 'BTR', 'RB', 'BML', 'BMR', 'BBL', 'BBR', 'BC', 'SLm', 'SRm']
-PTS = {'FL': FL, 'FR': FR, 'C0': C0, 'FTL': FTL, 'FTR': FTR, 'RP': RP, 'BTL': BTL, 'BTR': BTR,
-       'RB': RB, 'BML': BML, 'BMR': BMR, 'BBL': BBL, 'BBR': BBR, 'BC': BC, 'SLm': SLm, 'SRm': SRm}
-verts = [PTS[n] for n in NAMES]
-idx = {n: i for i, n in enumerate(NAMES)}
-def P(*names):
-    return tuple(idx[n] for n in names)
-faces = []
-seqL = ['FL', 'FTL', 'BTL', 'BML', 'BBL', 'SLm']
-seqR = ['FR', 'SRm', 'BBR', 'BMR', 'BTR', 'FTR']
-for i in (1, 2, 3, 4):  # side panels as fans from the front-bottom corner
-    faces.append(P(seqL[0], seqL[i], seqL[i + 1]))
-    faces.append(P(seqR[0], seqR[i], seqR[i + 1]))
-faces += [
-    P('FL', 'FTL', 'RP', 'C0'),          # front-left facet
-    P('FR', 'C0', 'RP', 'FTR'),          # front-right facet
-    P('FTL', 'BTL', 'RB', 'RP'),         # top-left slope
-    P('FTR', 'RP', 'RB', 'BTR'),         # top-right slope
-    P('BTL', 'BML', 'BBL', 'BC', 'RB'),  # back-left facet
-    P('BTR', 'RB', 'BC', 'BBR', 'BMR'),  # back-right facet
-    P('C0', 'FL', 'SLm', 'BBL', 'BC', 'BBR', 'SRm', 'FR'),  # bottom cap
+# Wedge great helm as a lofted shell: horizontal rings from the bottom rim
+# to the crown, front narrowing to a chin dip, centre-front column pushed
+# forward as the crease. Coherent rings = clean composed surface.
+LEVELS = [  # z, halfW, frontY, backY, frontCentreY, backCentreY
+    (0.12, 0.50, -0.55, 0.50, -0.66, 0.54),
+    (0.45, 0.56, -0.58, 0.56, -0.67, 0.60),
+    (0.80, 0.55, -0.52, 0.57, -0.61, 0.61),
+    (1.05, 0.50, -0.40, 0.55, -0.48, 0.58),
+    (1.22, 0.42, -0.28, 0.48, -0.35, 0.50),
 ]
+GRID = []
+for (z, hw, fy, by, fcy, bcy) in LEVELS:
+    sy = (fy + by) / 2 - 0.03
+    GRID.append([Vector((-hw * 0.82, fy, z)), Vector((0, fcy, z)), Vector((hw * 0.82, fy, z)),
+                 Vector((hw, sy, z)), Vector((hw * 0.82, by, z)), Vector((0, bcy, z)),
+                 Vector((-hw * 0.82, by, z)), Vector((-hw, sy, z))])
+GRID[0][1] = Vector((0, -0.70, 0.04))  # chin dip at the bottom front centre
+APEX = Vector((0, 0.08, 1.34))
+CAPC = Vector((0, -0.02, 0.08))
+verts = [p for row in GRID for p in row] + [APEX, CAPC]
+def gi(j, i):
+    return j * 8 + (i % 8)
+faces = []
+for j in range(4):
+    for i in range(8):
+        faces.append((gi(j, i), gi(j, i + 1), gi(j + 1, i + 1), gi(j + 1, i)))
+for i in range(8):  # crown fan
+    faces.append((gi(4, i), gi(4, i + 1), len(verts) - 2))
+for i in range(8):  # bottom cap fan
+    faces.append((gi(0, i + 1), gi(0, i), len(verts) - 1))
 me = bpy.data.meshes.new('greatHelmMesh')
-me.from_pydata(verts, [], faces); me.update()
+me.from_pydata([tuple(p) for p in verts], [], faces); me.update()
 helm = bpy.data.objects.new('greatHelm', me)
 bpy.context.collection.objects.link(helm)
 bpy.ops.object.select_all(action='DESELECT')
@@ -169,58 +167,50 @@ B._finish(helm, 'greatHelm', steel, 0.015, HJ)
 
 # bottom band (elliptical torus squashed to the helm footprint), ridge bar, front strip
 
-def panel_x(y, z):
-    # exact half-width of the fan-triangulated side panel at (y, z)
-    PANEL = [(-0.52, 0.16, 0.42), (-0.18, 1.02, 0.48), (0.45, 1.16, 0.50),
-             (0.55, 0.85, 0.56), (0.48, 0.14, 0.50), (-0.05, 0.14, 0.54)]
-    for i in (1, 2, 3, 4):
-        (y0, z0, x0), (y1, z1, x1), (y2, z2, x2) = PANEL[0], PANEL[i], PANEL[i + 1]
-        den = (z1 - z2) * (y0 - y2) + (y2 - y1) * (z0 - z2)
-        if abs(den) < 1e-9:
-            continue
-        w0 = ((z1 - z2) * (y - y2) + (y2 - y1) * (z - z2)) / den
-        w1 = ((z2 - z0) * (y - y2) + (y0 - y2) * (z - z2)) / den
-        w2 = 1.0 - w0 - w1
-        if w0 >= -0.02 and w1 >= -0.02 and w2 >= -0.02:
-            return w0 * x0 + w1 * x1 + w2 * x2
-    return 0.5
+def ring_pt(s, lv):
+    # bilinear sample of the helm loft: s around the ring (0..8, wraps), lv up the levels (0..4)
+    s = s % 8.0
+    lv = max(0.0, min(4.0, lv))
+    i0 = int(s) % 8; i1 = (i0 + 1) % 8; fs = s - int(s)
+    j0 = min(3, int(lv)); j1 = j0 + 1; fl = lv - j0
+    if lv >= 4.0:
+        j0 = 3; j1 = 4; fl = 1.0
+    a = GRID[j0][i0].lerp(GRID[j0][i1], fs)
+    b = GRID[j1][i0].lerp(GRID[j1][i1], fs)
+    return a.lerp(b, fl)
 
-def front_y(z):
-    if z < 0.62:
-        return -0.72 + (z - 0.12) * (0.05 / 0.50)
-    return -0.67 + (z - 0.62) * (0.23 / 0.56)
+def surf_nrm(p):
+    n = Vector((p.x, p.y + 0.02, 0.0))
+    if n.length < 1e-5:
+        n = Vector((1.0, 0.0, 0.0))
+    return n.normalized()
 
-# breathing holes on both side panels (dark ovals, like the painting)
-hole_yz = [(-0.18, 0.92), (0.16, 0.86), (-0.28, 0.60), (0.04, 0.54), (0.34, 0.40)]
-for sgn in (-1, 1):
-    for (y, z) in hole_yz:
-        B.ico('breathHole', (sgn * (panel_x(y, z) - 0.015), y, z), 0.09, holeM,
-              scale=(0.5, 1.0, 1.35), parent=HJ)
-    # round side pivot disc + rivet, low at the back of the panel
-    px = panel_x(0.38, 0.36)
-    B.cyl('pivotDisc', (sgn * (px + 0.01), 0.38, 0.36), 0.12, 0.06, steelMid, rot=(0, math.pi / 2, 0), verts=20, parent=HJ)
-    B.ico('rivet', (sgn * (px + 0.05), 0.38, 0.36), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
+# side breathing holes: right side s in [2,4], mirrored to the left via (2 - s) mod 8
+for sgn in (1, -1):
+    for (ss, lv) in [(2.45, 3.1), (3.35, 2.9), (2.30, 2.0), (3.10, 1.8), (3.55, 1.15)]:
+        s2 = ss if sgn > 0 else (2.0 - ss) % 8.0
+        p = ring_pt(s2, lv)
+        hp = p - surf_nrm(p) * 0.015
+        B.ico('breathHole', tuple(hp), 0.09, holeM, scale=(0.5, 1.0, 1.35), parent=HJ)
+    # round side pivot disc + rivet low at the back of the panel
+    s2 = 3.55 if sgn > 0 else (2.0 - 3.55) % 8.0
+    p = ring_pt(s2, 1.0)
+    n = surf_nrm(p)
+    dp = p + n * 0.005
+    B.cyl('pivotDisc', tuple(dp), 0.12, 0.06, steelMid, rot=(0, math.pi / 2, 0), verts=20, parent=HJ)
+    rp = p + n * 0.045
+    B.ico('rivet', tuple(rp), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
 
-# front wedge facets: small holes scattered on each facet, bigger pair up top
-def facet_pt(sgn, u, v):
-    side = Vector((sgn * 0.42, -0.52, 0.16)).lerp(Vector((sgn * 0.48, -0.18, 1.02)), v)
-    crease = Vector((0, -0.62, 0.10)).lerp(Vector((0, -0.30, 1.05)), v)
-    return side.lerp(crease, u)
-
-for sgn in (-1, 1):
-    ev1 = Vector((sgn * 0.48, -0.18, 1.02)) - Vector((sgn * 0.42, -0.52, 0.16))
-    ev2 = Vector((0, -0.62, 0.10)) - Vector((sgn * 0.42, -0.52, 0.16))
-    nrm = ev1.cross(ev2).normalized()
-    if nrm.y > 0:
-        nrm = -nrm
-    for (u, v, rr) in [(0.55, 0.74, 0.065), (0.30, 0.50, 0.055), (0.62, 0.36, 0.05)]:
-        hp = facet_pt(sgn, u, v) + nrm * 0.012
-        B.ico('breathHoleF', tuple(hp), rr, holeM, scale=(0.8, 0.45, 1.25), parent=HJ)
-
+# front holes on the two front facets (s around the front centre point 1)
+for (ss, lv, rr) in [(0.5, 2.7, 0.062), (1.5, 2.7, 0.062), (0.35, 1.7, 0.05),
+                     (1.65, 1.7, 0.05), (0.55, 0.9, 0.045), (1.45, 0.9, 0.045)]:
+    p = ring_pt(ss, lv)
+    hp = p - surf_nrm(p) * 0.012
+    B.ico('breathHoleF', tuple(hp), rr, holeM, scale=(0.85, 0.45, 1.25), parent=HJ)
 
 # little red crest bumps along the rear ridge (melt into one crest in the sculpt pass)
-for loc in [(-0.09, 0.50, 1.22), (0.02, 0.56, 1.24), (0.12, 0.50, 1.21)]:
-    B.ico('plumeBump', loc, 0.055, redM, scale=(0.85, 0.85, 1.0), parent=HJ)
+for loc in [(-0.06, 0.44, 1.27), (0.02, 0.48, 1.29), (0.10, 0.44, 1.26)]:
+    B.ico('plumeBump', loc, 0.065, redM, scale=(0.9, 0.9, 1.0), parent=HJ)
 
 # ---- SCULPT: join same-material parts per body region, voxel-remesh into
 # single smooth clay volumes. The faceted helm, shield, sword and thin
