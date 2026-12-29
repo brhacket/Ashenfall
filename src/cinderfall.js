@@ -2069,7 +2069,7 @@ glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/prince.glb`).then((g) => 
   const model = g.scene;
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const wrap = new THREE.Group();
-  wrap.scale.setScalar(1.02); // 2.82-unit wedge-helm build -> sprite height
+  wrap.scale.setScalar(1.09); // 2.65-unit wedge-helm build -> sprite height
   wrap.add(model);
   prince.add(wrap);
   princeRig.billboard.visible = false;
@@ -3380,8 +3380,8 @@ function updatePrinceSprite(dt, isMoving, t) {
     m.position.y = bobWave * 0.06 * swingAmt;
     m.rotation.x = 0.05 * swingAmt; // eager little-boy forward lean
     const sw = Math.sin(walkPhase);
-    applyJoint(prince3D.armR, prince3D.base.armR, sw * 0.26 * swingAmt, 0, 0, 0);
-    applyJoint(prince3D.armL, prince3D.base.armL, -sw * 0.26 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.armR, prince3D.base.armR, sw * 0.15 * swingAmt, 0, 0, 0);
+    applyJoint(prince3D.armL, prince3D.base.armL, -sw * 0.20 * swingAmt, 0, 0, 0);
     applyJoint(prince3D.legL, prince3D.base.legL, sw * 0.55 * swingAmt, 0, 0, 0);
     applyJoint(prince3D.legR, prince3D.base.legR, -sw * 0.55 * swingAmt, 0, 0, 0);
     applyJoint(prince3D.head, prince3D.base.head,
@@ -3389,8 +3389,8 @@ function updatePrinceSprite(dt, isMoving, t) {
       0, Math.sin(t * 0.7) * 0.07 * (1 - swingAmt));
     // the oversized helmet jiggles on his head as he walks (lagged bounce + roll)
     applyJoint(prince3D.helmet, prince3D.base.helmet,
-      Math.sin(walkPhase * 2 - 1.1) * 0.062 * swingAmt + Math.sin(t * 1.7) * 0.008,
-      Math.sin(walkPhase * 2 - 1.5) * 0.062 * swingAmt + Math.sin(t * 0.9) * 0.008,
+      Math.sin(walkPhase * 2 - 1.1) * 0.045 * swingAmt + Math.sin(t * 1.7) * 0.008,
+      Math.sin(walkPhase * 2 - 1.5) * 0.045 * swingAmt + Math.sin(t * 0.9) * 0.008,
       0);
     return;
   }

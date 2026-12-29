@@ -38,15 +38,15 @@ def steel_painter(base):
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
     return f
 
-steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.66, 0.65, 0.63)), 113), rough=0.58, metal=0.28, nstr=0.12)
-bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.79, 0.78, 0.76)), 117), rough=0.50, metal=0.30, nstr=0.12)
+steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.58, 0.57, 0.55)), 113), rough=0.58, metal=0.28, nstr=0.12)
+bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.62, 0.63, 0.62)), 117), rough=0.55, metal=0.30, nstr=0.12)
 steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.58, metal=0.30, nstr=0.12)
 steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.40, 0.39, 0.38)), 115), rough=0.58, metal=0.30, nstr=0.12)
 armorDk  = F('pr_armorDk', (0.37, 0.37, 0.41), 0.12, 116, cell=3)   # torso / arms
 armorIn  = F('pr_armorIn', (0.26, 0.26, 0.29), 0.12, 118, cell=3)   # gauntlets / boots / shield face
 redM     = F('pr_red', (0.68, 0.17, 0.13), 0.12, 119, cell=3)       # plume / emblem
 holeM    = mat('pr_hole', color=(0.04, 0.04, 0.05), rough=0.95)
-gemM     = mat('pr_gem', color=(0.62, 0.08, 0.04), rough=0.30, emissive=(0.55, 0.05, 0.02), estr=0.5)
+gemM     = mat('pr_gem', color=(0.50, 0.07, 0.04), rough=0.35, emissive=(0.45, 0.04, 0.02), estr=0.25)
 
 # ---- LEGS (tiny stubs, mostly hidden under the torso like the painting) ----
 for sgn, nm in ((-1, 'legL'), (1, 'legR')):
@@ -68,25 +68,25 @@ B.box('chestStrip', (0, -0.50, 1.05), (0.07, 0.05, 0.55), steelMid, bevel=0.02)
 
 # ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.25, -0.18 if sgn < 0 else -0.28, 0))
+    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.38, 0))
     B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, steelMid, scale=(1.05, 1.0, 0.82), parent=SH)
     B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.16, 0.34, armorDk, r2=0.18, verts=14, parent=SH)
-    EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.85, 0, 0), parent=SH)
+    EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.65, 0, 0), parent=SH)
     B.cyl(nm + '_gauntlet', (sgn * 0.02, 0, -0.20), 0.20, 0.40, armorIn, r2=0.23, verts=14, parent=EL)
     B.torus(nm + '_cuff', (sgn * 0.02, 0, -0.37), 0.215, 0.055, armorIn, parent=EL)
     B.ico(nm + '_fist', (sgn * 0.03, -0.01, -0.48), 0.21, armorIn, scale=(1, 1, 1.15), parent=EL)
 
 # ---- SWORD (right fist): chunky short blade pointing up-forward ----
 ER = bpy.data.objects['armRElbow']
-SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.75, 0, 0.05), parent=ER)
+SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0, 0.05), parent=ER)
 B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
 B.sphere('pommel', (0, 0, -0.26), 0.09, steelD, parent=SWD)
 B.ico('gauntGem', (0.23, -0.02, -0.46), 0.065, gemM, scale=(0.55, 1, 1), parent=ER)
 SUB = B.empty('bladeFlat', (0, 0, 0.10), rot=(0, 0, 0.35), parent=SWD)
-B.box('guard', (0, 0, 0.05), (0.14, 0.64, 0.14), steelD, bevel=0.04, parent=SUB)
+B.box('guard', (0, 0, 0.05), (0.14, 0.52, 0.14), steelD, bevel=0.04, parent=SUB)
 for sy in (-1, 1):
-    B.ico('guardEnd', (0, sy * 0.32, 0.05), 0.07, steelD, parent=SUB)
-B.box('blade', (0, 0, 0.55), (0.08, 0.48, 0.95), bladeM, bevel=0.03, parent=SUB)
+    B.ico('guardEnd', (0, sy * 0.26, 0.05), 0.07, steelD, parent=SUB)
+B.box('blade', (0, 0, 0.50), (0.08, 0.36, 0.85), bladeM, bevel=0.03, parent=SUB)
 
 # ---- SHIELD (left forearm): heater shield, dark face, light rim, red emblem ----
 def shield_mesh(name, s, material, parent, xoff):
@@ -119,9 +119,9 @@ for (ryy, rzz) in [(0.30, 0.30), (-0.30, 0.30), (0.28, -0.25), (-0.28, -0.25)]:
     B.ico('shieldRivet', (0.075, ryy, rzz), 0.04, steelD, parent=SHD)
 
 # ---- HEAD JOINT + the great helm (faceted custom mesh, no face inside) ----
-H = B.empty('head', (0, 0, 1.40))
+H = B.empty('head', (0, 0, 1.28))
 B.torus('collarWrap', (0, 0, 0.02), 0.27, 0.085, armorIn, parent=H)
-HJ = B.empty('helmet', (0, 0.03, 0.02), rot=(0.30, 0, 0), parent=H)
+HJ = B.empty('helmet', (0, 0.03, 0.0), rot=(0.18, 0, 0), parent=H)
 
 # Wedge great helm from the painting: big flat side pentagons, front faces
 # tapering down to a chin point, top ridge peaking at the back, and a
@@ -299,6 +299,7 @@ shoot('front', (0, -7.2, 1.9))
 shoot('threequarter', (5.0, -5.2, 2.4))
 shoot('side', (7.2, 0, 1.8))
 shoot('back', (0, 7.2, 1.9))
+shoot('gameview', (3.4, 5.0, 4.2))
 mins = Vector((1e9, 1e9, 1e9)); maxs = Vector((-1e9, -1e9, -1e9))
 for o in bpy.data.objects:
     if o.type == 'MESH':
