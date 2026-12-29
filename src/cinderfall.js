@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ============================================================================
 //  CINDERFALL — Huge 3D Open-Book World + Opening Animation + Multi-Angle 2D Sprite
@@ -136,6 +137,65 @@ function registerFlip(obj, x, z, isForest, radius = 3, isPopup = false, sphere =
     sphere: sphere || undefined
   });
 }
+
+// ---- Blender GLB templates (built via Blender MCP, see tools/blender/REMAKE_PROMPT.md) ----
+// Each template is merged by material on first load (few draw calls per clone),
+// then cloned per placement and registered through the same flip registry.
+const glbLoader = new GLTFLoader();
+const glbTemplates = {};
+function prepareGLBTemplate(scene) {
+  scene.updateMatrixWorld(true);
+  const byMat = new Map();
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    let geo = o.geometry.clone();
+    if (geo.index) geo = geo.toNonIndexed();
+    geo.applyMatrix4(o.matrixWorld);
+    if (!geo.attributes.uv) {
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    }
+    const key = o.material.uuid;
+    if (!byMat.has(key)) byMat.set(key, { mat: o.material, geos: [] });
+    byMat.get(key).geos.push(geo);
+  });
+  const root = new THREE.Group();
+  for (const { mat, geos } of byMat.values()) {
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  return root;
+}
+function loadGLBTemplate(key, file) {
+  if (!glbTemplates[key]) {
+    glbTemplates[key] = glbLoader.loadAsync(`${import.meta.env.BASE_URL}models/${file}`)
+      .then((g) => prepareGLBTemplate(g.scene))
+      .catch((e) => { console.error(`GLB ${file} failed`, e); return null; });
+  }
+  return glbTemplates[key];
+}
+function mountGLBTemplate(holder, key, file, flipItem, scaleVec = [1, 1, 1], mirror = false, rotY = 0) {
+  loadGLBTemplate(key, file).then((tpl) => {
+    if (!tpl) return;
+    const m = tpl.clone();
+    m.scale.set(mirror ? -scaleVec[0] : scaleVec[0], scaleVec[1], scaleVec[2]);
+    m.rotation.y = rotY;
+    m.traverse((o) => { if (o.isMesh && flipItem) o.userData._transitionItemOwner = flipItem; });
+    holder.add(m);
+    sceneTransition.invalidateCache();
+  });
+}
+const HOUSE_GLB = {
+  cottage: { file: 'house_cottage.glb', base: [5.2, 5.8, 4.6] },
+  wing:    { file: 'house_cottage.glb', base: [5.2, 5.8, 4.6] },
+  porch:   { file: 'house_cottage.glb', base: [5.2, 5.8, 4.6] },
+  tall:    { file: 'house_tall.glb',    base: [5.0, 6.6, 4.4] },
+  shed:    { file: 'house_shed.glb',    base: [4.8, 3.9, 4.0] },
+  witch:   { file: 'house_witch.glb',   base: [6.4, 6.9, 5.6] },
+  bell:    { file: 'house_bell.glb',    base: [5.4, 13.3, 5.4] },
+};
 
 // ---- Scene / Camera / Renderer ----
 const scene = new THREE.Scene();
@@ -1435,181 +1495,12 @@ function addHouse(x, z, w, h, d, opts = {}) {
     bumpMap: seed % 2 ? houseRoofTexA : houseRoofTexB, bumpScale: 0.45,
     roughness: 0.88, metalness: 0.08, side: THREE.DoubleSide
   });
-  const g = new THREE.Group();
   const fondH = 0.5;
-
-  let bodyH, roofH;
-  if (variant === 'bell') { bodyH = h * 0.68; roofH = h * 0.3; }
-  else if (isWitch) { bodyH = h * 0.58; roofH = h * 0.42; }
-  else if (variant === 'shed') { bodyH = h * 0.7; roofH = 0; }
-  else if (variant === 'tall') { bodyH = h * 0.82; roofH = h * 0.3; }
-  else { bodyH = h * 0.66; roofH = h * 0.3; }
-  const bodyTop = fondH + bodyH;
-
-  // Foundation skirt + wall body + corner battens + eave trim
-  partBox(g, w + 0.3, fondH, d + 0.3, partMats.stoneDark, 0, fondH / 2, 0);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), wallMat);
-  body.position.y = fondH + bodyH / 2;
-  body.castShadow = true; body.receiveShadow = true;
-  g.add(body);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    partBox(g, 0.2, bodyH, 0.2, trimMat, sx * (w / 2 + 0.03), fondH + bodyH / 2, sz * (d / 2 + 0.03));
-  }
-  partBox(g, w + 0.16, 0.17, 0.1, trimMat, 0, bodyTop - 0.16, d / 2 + 0.04);
-  partBox(g, w + 0.16, 0.17, 0.1, trimMat, 0, bodyTop - 0.16, -(d / 2 + 0.04));
-  partBox(g, w + 0.2, 0.14, 0.12, trimMat, 0, fondH + 0.1, d / 2 + 0.05); // water table
-
-  const doorX = (rng() > 0.5 ? 1 : -1) * w * 0.26;
-  const doorH = Math.min(2.45, bodyH * 0.66);
-  const winLit = rng() > 0.45;
-
-  if (variant === 'bell') {
-    // Bell chamber: cornice, seated pyramid cap, dark openings with bells
-    partBox(g, w + 0.55, 0.38, d + 0.55, trimMat, 0, bodyTop + 0.12, 0);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2 * 1.16, roofH, 4), roofMat);
-    cone.rotation.y = Math.PI / 4;
-    cone.position.y = bodyTop + 0.3 + roofH / 2;
-    cone.castShadow = true;
-    g.add(cone);
-    const spike = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 1.1, 6), partMats.iron);
-    spike.position.y = bodyTop + 0.3 + roofH + 0.4;
-    g.add(spike);
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x9a7a3c, metalness: 0.7, roughness: 0.45 });
-    function bellOpening(ry) {
-      const bg = new THREE.Group();
-      bg.rotation.y = ry;
-      const dark = partBox(bg, 1.8, 2.2, 0.1, new THREE.MeshBasicMaterial({ color: 0x171008 }), 0, 0, 0, 0, 0, 0, false);
-      dark.position.z = d / 2 + 0.02;
-      partBox(bg, 2.0, 0.2, 0.14, trimMat, 0, 1.18, d / 2 + 0.06); // lintel
-      const beam = partBox(bg, 1.7, 0.2, 0.22, partMats.darkWood, 0, 0.92, d / 2 + 0.14);
-      beam.castShadow = false;
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.64, 1.0, 10), bronze);
-      bell.position.set(0, 0.3, d / 2 + 0.14);
-      bg.add(bell);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), bronze);
-      knob.position.set(0, -0.28, d / 2 + 0.14);
-      bg.add(knob);
-      bg.position.y = bodyTop - 1.75;
-      g.add(bg);
-    }
-    bellOpening(0);
-    bellOpening(Math.PI);
-    // stacked small windows down the front + a plain tall door
-    for (const wy of [0.62, 0.36]) {
-      const win = windowUnit(g, 0.95, 1.15, { lit: wy > 0.5, shutters: false });
-      win.position.set(0, fondH + bodyH * wy, d / 2 + 0.06);
-    }
-    const door = doorUnit(g, 1.5, 2.7);
-    door.position.set(0, fondH + 1.35, d / 2 + 0.06);
-  } else if (variant === 'shed') {
-    // Single-slope roof panel, high at the back — side triangles fill the gap
-    const drop = (d + 0.8) * Math.tan(0.3);
-    const triShape = new THREE.Shape();
-    triShape.moveTo(-d / 2 - 0.1, 0); triShape.lineTo(d / 2 + 0.1, 0); triShape.lineTo(-d / 2 - 0.1, drop);
-    triShape.closePath();
-    for (const sx of [-1, 1]) {
-      const triMatDS = wallMat.clone(); triMatDS.side = THREE.DoubleSide;
-      const tri = new THREE.Mesh(new THREE.ShapeGeometry(triShape), triMatDS);
-      tri.rotation.y = -Math.PI / 2;
-      tri.position.set(sx * w / 2, bodyTop, 0);
-      tri.castShadow = true;
-      g.add(tri);
-    }
-    const panel = partBox(g, w + 0.65, 0.12, d + 0.85, roofMat, 0, bodyTop + 0.14 + drop / 2, 0, 0.3, 0, 0);
-    panel.castShadow = true;
-    for (const t of [0.3, 0.62]) {
-      const bz = (0.5 - t) * (d + 0.8); // along the slope, back(high) -> front(low)
-      partBox(g, w + 0.5, 0.09, 0.22, partMats.darkWood, 0,
-        bodyTop + 0.24 + drop / 2 - bz * Math.sin(0.3), bz, 0.3, 0, 0);
-    }
-    partBox(g, w + 0.7, 0.18, 0.28, partMats.darkWood, 0, bodyTop + 0.18 + drop, -(d / 2 + 0.35));
-    const door = doorUnit(g, 1.25, doorH);
-    door.position.set(doorX, fondH + doorH / 2, d / 2 + 0.05);
-    const win = windowUnit(g, 1.2, 1.35, { lit: winLit, shutters: true });
-    win.position.set(-doorX * 1.15, fondH + bodyH * 0.6, d / 2 + 0.06);
-  } else {
-    // Standard gable-roofed variants (cottage / tall / porch / wing / witch)
-    const { peakY } = addGableRoof(g, w, d, roofH, bodyTop, 0, 0, roofMat, rng);
-    // Chimney seated through the back slope near the ridge
-    if (!(isWitch)) {
-      const chH = 1.4 + rng() * 0.5;
-      const chim = stoneChimney(0.8, chH, 0.8);
-      const czOff = -(d * 0.16);
-      const slopeY = bodyTop + roofH * (1 - Math.abs(czOff) / (d / 2 + 0.42));
-      chim.position.set((rng() - 0.5) * w * 0.5, slopeY - 0.55, czOff);
-      chim.rotation.z = (rng() - 0.5) * 0.06;
-      g.add(chim);
-    }
-    // Front door + windows (layout varies by seed)
-    const door = doorUnit(g, 1.25, doorH);
-    door.position.set(doorX, fondH + doorH / 2, d / 2 + 0.05);
-    const win1 = windowUnit(g, 1.2, 1.4, { lit: winLit, shutters: rng() > 0.35 });
-    win1.position.set(-doorX * 1.18, fondH + bodyH * 0.6, d / 2 + 0.06);
-    if (variant === 'tall') {
-      const win2 = windowUnit(g, 1.05, 1.25, { lit: !winLit, shutters: true });
-      win2.position.set(doorX * 0.85, fondH + bodyH * 0.82, d / 2 + 0.06);
-      const win3 = windowUnit(g, 1.0, 1.2, { lit: false, shutters: false });
-      win3.position.set(-doorX * 0.4, fondH + bodyH * 0.38, d / 2 + 0.06);
-    } else if (w > 5.6) {
-      const win2 = windowUnit(g, 1.05, 1.25, { lit: !winLit, shutters: rng() > 0.5 });
-      win2.position.set(doorX * 1.55, fondH + bodyH * 0.62, d / 2 + 0.06);
-    }
-    // Side window on the +X gable wall
-    const sideWin = windowUnit(g, 1.1, 1.3, { lit: rng() > 0.5, shutters: rng() > 0.4 });
-    sideWin.rotation.y = Math.PI / 2;
-    sideWin.position.set(w / 2 + 0.06, fondH + bodyH * 0.6, 0);
-    // Gable attic vent on the -X end
-    const vent = windowUnit(g, 0.75, 0.85, { lit: false, shutters: false });
-    vent.rotation.y = -Math.PI / 2;
-    vent.position.set(-(w / 2) - 0.06, bodyTop + roofH * 0.32, 0);
-
-    if (variant === 'porch' || (variant === 'cottage' && rng() > 0.55)) {
-      // Porch: slab + two posts that truly meet the sloped porch roof
-      const pw2 = 2.9;
-      partBox(g, pw2 + 0.2, 0.16, 1.8, partMats.stoneDark, doorX, fondH + 0.04, d / 2 + 0.9);
-      for (const px of [doorX - pw2 / 2 + 0.18, doorX + pw2 / 2 - 0.18]) {
-        partBox(g, 0.17, 2.55, 0.17, trimMat, px, fondH + 1.3, d / 2 + 1.62);
-        partBox(g, 0.13, 0.85, 0.13, trimMat, px, fondH + 2.35, d / 2 + 1.3, 0.72, 0, 0); // knee brace to wall
-      }
-      const proof = partBox(g, pw2 + 0.4, 0.09, 2.0, roofMat, doorX, fondH + 2.82, d / 2 + 0.92, 0.42, 0, 0);
-      proof.castShadow = true;
-    }
-    if (variant === 'wing') {
-      // L-wing: attached body sharing the main wall — own lower gable roof
-      const side = rng() > 0.5 ? 1 : -1;
-      const ww = w * 0.52, wd = d * 0.62, wh = bodyH * 0.6;
-      const wx = side * (w / 2 + ww / 2 - 0.12);
-      const wz = -(d - wd) / 2 + 0.25;
-      partBox(g, ww + 0.25, fondH, wd + 0.25, partMats.stoneDark, wx, fondH / 2, wz);
-      const wbody = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), wallMat);
-      wbody.position.set(wx, fondH + wh / 2, wz);
-      wbody.castShadow = true; wbody.receiveShadow = true;
-      g.add(wbody);
-      const wroof = new THREE.Mesh(gableRoofGeo(wd, ww, roofH * 0.62, 0.35), roofMat);
-      wroof.rotation.y = Math.PI / 2;
-      wroof.position.set(wx, fondH + wh, wz);
-      wroof.castShadow = true;
-      g.add(wroof);
-      const wwin = windowUnit(g, 1.0, 1.15, { lit: rng() > 0.5, shutters: true });
-      wwin.position.set(wx, fondH + wh * 0.55, wz + wd / 2 + 0.06);
-    }
-    // Seeded scrap dressing: patch plates + a leaning plank (never floating)
-    if (rng() > 0.25) {
-      patchPlate(g, 1.0 + rng() * 0.5, 0.7 + rng() * 0.4, partMats.rust,
-        -w * 0.36 + rng() * w * 0.1, fondH + bodyH * (0.25 + rng() * 0.2), d / 2 + 0.07, (rng() - 0.5) * 0.25);
-    }
-    if (rng() > 0.5) {
-      patchPlate(g, 0.8 + rng() * 0.4, 0.6, partMats.teal,
-        w * 0.34, fondH + bodyH * (0.3 + rng() * 0.25), d / 2 + 0.07, (rng() - 0.5) * 0.3);
-    }
-    if (rng() > 0.45) {
-      partBox(g, 0.34, 1.7, 0.09, trimMat, w / 2 - 0.5, fondH + 0.8, d / 2 + 0.22, 0.24, 0, 0.1);
-    }
-  }
-
-  mergePartsByMaterial(g); // one solid model, a handful of draw calls
   const root = new THREE.Group();
-  root.add(g);
+  const wallH = opts.isWitch ? h : h * 0.62;
+  const isFlat = variant === 'shed';
+  const roofH = isFlat ? 0.4 : variant === 'tall' ? h * 0.38 : h * 0.42;
+  const bodyTop = wallH + fondH;
   // Face the nearest street
   let rotY = opts.rotY;
   if (rotY === undefined) {
@@ -1639,6 +1530,11 @@ function addHouse(x, z, w, h, d, opts = {}) {
   blob.renderOrder = 1;
   root.add(blob);
   blob.userData._transitionItemOwner = flipItem;
+  const glbKind = isWitch ? 'witch' : variant;
+  const houseGLB = HOUSE_GLB[glbKind] || HOUSE_GLB.cottage;
+  mountGLBTemplate(root, `house_${glbKind}`, houseGLB.file, flipItem,
+    [w / houseGLB.base[0], (bodyTop + roofH) / houseGLB.base[1], d / houseGLB.base[2]],
+    rng() > 0.5, (rng() - 0.5) * 0.1);
   return { pivot: root, x, z, w, d, isHouse: true, isWitch, flipItem, mats: [] };
 }
 
@@ -1794,95 +1690,15 @@ function makeSimpleTree(parent, x, z, opts = {}) {
   const isForest = !!opts.isForest;
   const seed = opts.seed !== undefined ? opts.seed : treeSeedFor(x, z);
   const rng = rngFor(seed);
-  const styleIdx = opts.style !== undefined ? opts.style : (seed % 4);
   const g = new THREE.Group();
   g.position.set(x, 0.6, z);
-  const trunkMat = isForest ? treeDeadMat : treeTrunkMat;
-  const trunkH = (3.4 + rng() * 0.9) * s;
-  // Tapered trunk in two seated segments with a gentle lean
-  const leanX = (rng() - 0.5) * 0.5 * s, leanZ = (rng() - 0.5) * 0.5 * s;
-  const mid = new THREE.Vector3(leanX * 0.4, trunkH * 0.52, leanZ * 0.4);
-  const top = new THREE.Vector3(leanX, trunkH, leanZ);
-  limbBetween(g, new THREE.Vector3(0, -0.15, 0), mid, 0.42 * s, 0.3 * s, trunkMat);
-  limbBetween(g, mid, top, 0.3 * s, 0.19 * s, trunkMat);
-  // Root flare where the trunk meets the ground
-  const flare = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.68 * s, 0.7 * s, 7), trunkMat);
-  flare.position.y = 0.3 * s;
-  flare.castShadow = true;
-  g.add(flare);
-
-  const branchCount = isForest ? 4 + Math.floor(rng() * 3) : 2 + Math.floor(rng() * 2);
-  for (let i = 0; i < branchCount; i++) {
-    const a = (i / branchCount) * Math.PI * 2 + rng() * 1.2;
-    const startY = trunkH * (0.55 + rng() * 0.4);
-    const from = new THREE.Vector3(leanX * (startY / trunkH), startY, leanZ * (startY / trunkH));
-    const len = (1.3 + rng() * 1.1) * s * (isForest ? 1.25 : 1);
-    const to = new THREE.Vector3(
-      from.x + Math.cos(a) * len * 0.75,
-      from.y + len * (0.55 + rng() * 0.4),
-      from.z + Math.sin(a) * len * 0.75);
-    limbBetween(g, from, to, 0.15 * s, 0.06 * s, trunkMat);
-    if (isForest) {
-      // bare winter twigs: two smaller limbs off each branch tip (varied)
-      for (const ta of [0.7, -0.85]) {
-        const t2 = new THREE.Vector3(
-          to.x + Math.cos(a + ta) * len * 0.42,
-          to.y + len * 0.38,
-          to.z + Math.sin(a + ta) * len * 0.42);
-        limbBetween(g, to, t2, 0.05 * s, 0.018 * s, trunkMat);
-      }
-    }
-  }
-
-  if (!isForest) {
-    const canopyMat = treeCanopyMats[seed % treeCanopyMats.length];
-    const blob = (cx, cy, cz, r, sy) => {
-      const m = new THREE.Mesh(jitterGeometry(new THREE.IcosahedronGeometry(r, 2), 0.22), canopyMat);
-      m.position.set(cx, cy, cz);
-      m.scale.set(1, sy, 1);
-      m.rotation.y = rng() * 3;
-      m.castShadow = true; m.receiveShadow = true;
-      g.add(m);
-    };
-    if (styleIdx === 0) {          // round: three clustered masses
-      blob(top.x, top.y + 1.35 * s, top.z, 1.75 * s, 0.82);
-      blob(top.x - 1.3 * s, top.y + 0.75 * s, top.z + 0.3 * s, 1.25 * s, 0.8);
-      blob(top.x + 1.25 * s, top.y + 0.85 * s, top.z - 0.25 * s, 1.3 * s, 0.82);
-    } else if (styleIdx === 1) {   // tall oval
-      blob(top.x, top.y + 1.5 * s, top.z, 1.5 * s, 1.35);
-      blob(top.x + (rng() - 0.5), top.y + 2.6 * s, top.z, 1.0 * s, 1.1);
-    } else if (styleIdx === 2) {   // umbrella: one wide flat shelf
-      blob(top.x, top.y + 1.15 * s, top.z, 2.15 * s, 0.45);
-      blob(top.x + 0.5 * s, top.y + 1.75 * s, top.z - 0.3 * s, 1.2 * s, 0.5);
-    } else {                        // pine: three stacked felt cones
-      const pineMat = treePineMats[seed % treePineMats.length];
-      let py = top.y + 0.2 * s;
-      for (const [pr, ph] of [[1.75, 2.0], [1.35, 1.8], [0.9, 1.6]]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(pr * s, ph * s, 8), pineMat);
-        cone.position.set(top.x + (rng() - 0.5) * 0.2, py + ph * s / 2, top.z + (rng() - 0.5) * 0.2);
-        cone.castShadow = true;
-        g.add(cone);
-        py += ph * s * 0.52;
-      }
-    }
-  } else if (styleIdx === 3) {
-    // Dead pine: sparse dark cones on the bare trunk (storm skeleton)
-    const deadPineMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: 1, flatShading: true });
-    let py = top.y - 0.4 * s;
-    for (const [pr, ph] of [[1.5, 1.9], [1.1, 1.7], [0.65, 1.5]]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(pr * s, ph * s, 7), deadPineMat);
-      cone.position.set(top.x, py + ph * s / 2, top.z);
-      cone.castShadow = true;
-      g.add(cone);
-      py += ph * s * 0.55;
-    }
-  }
-
-  mergePartsByMaterial(g);
   parent.add(g);
-  const sphere = new THREE.Sphere(new THREE.Vector3(x, 0.6 + 2.9 * s, z), 3.6 * s + 1);
+  const sphere = new THREE.Sphere(new THREE.Vector3(x, 0.6 + 2.9 * s, z), 4.2 * s + 1.2);
   const treeFlip = registerFlip(g, x, z, isForest, 4 * s, false, sphere);
   colliders.push({ x, z, r: 1.0 * s, flipItem: treeFlip, isForest });
+  mountGLBTemplate(g, isForest ? 'tree_dead' : 'tree_town',
+    isForest ? 'tree_dead.glb' : 'tree_town.glb', treeFlip,
+    [s, s, s], rng() > 0.5, rng() * Math.PI * 2);
   return g;
 }
 
@@ -2703,18 +2519,7 @@ sceneTownGroup.add(wellGroup);
 const wellFlip = registerFlip(wellGroup, 0, 0, false, 4, false,
   new THREE.Sphere(new THREE.Vector3(0, 2.6, 0), 4.4));
 colliders.push({ x: 0, z: 0, r: 3.0, flipItem: wellFlip, isForest: false });
-new GLTFLoader().load(`${import.meta.env.BASE_URL}models/well.glb`, (gltf) => {
-  const model = gltf.scene;
-  model.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-      o.userData._transitionItemOwner = wellFlip;
-    }
-  });
-  wellGroup.add(model);
-  sceneTransition.invalidateCache(); // new meshes for the pixel pass
-}, undefined, (err) => console.error('well.glb failed to load', err));
+mountGLBTemplate(wellGroup, 'well', 'well.glb', wellFlip);
 
 // Static town decor materials (well + spoon) darkened instantly when Town flips behind the camera
 const townStaticMats = [];
@@ -3275,37 +3080,16 @@ addTrailStones(sceneForestGroup, true);
   }
   const bushGeo = jitterGeometry(new THREE.IcosahedronGeometry(1, 2), 0.15);
   function buildBushes(parent, isForest) {
-    const mat = new THREE.MeshPhysicalMaterial({
-      ...feltLeafMaps, roughness: 1,
-      color: isForest ? 0xaebfd4 : 0xffffff,
-      sheen: 0.9, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xaed890)
-    });
-    const BLOBS = 5;
-    const dayCols = [0x7fae56, 0x6d9c4a, 0x93bd68, 0x5d8a3e];
-    const nightCols = [0x6d829e, 0x5d728c, 0x7b8fa8, 0x546a84];
-    const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
+    const file = isForest ? 'bush_night.glb' : 'bush_day.glb';
     // One registered item per bush cluster (fine-grained flips)
     for (const [bx, bz] of spots) {
       const rng = rngFor(treeSeedFor(bx, bz));
-      const inst = new THREE.InstancedMesh(bushGeo, mat, BLOBS);
-      for (let k = 0; k < BLOBS; k++) {
-        const sc = 0.5 + rng() * 0.65;
-        dummy.position.set((rng() - 0.5) * 1.5, 0.3 * sc + rng() * 0.25, (rng() - 0.5) * 1.5);
-        dummy.rotation.set(rng() * 0.6, rng() * Math.PI, rng() * 0.6);
-        dummy.scale.set(sc, sc * 0.72, sc);
-        dummy.updateMatrix();
-        inst.setMatrixAt(k, dummy.matrix);
-        inst.setColorAt(k, col.setHex((isForest ? nightCols : dayCols)[k % 4]));
-      }
-      inst.castShadow = true;
-      inst.receiveShadow = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       const g = new THREE.Group();
       g.position.set(bx, 0.62, bz);
-      g.add(inst);
       parent.add(g);
-      registerFlip(g, bx, bz, isForest, 3);
+      const bushFlip = registerFlip(g, bx, bz, isForest, 3);
+      mountGLBTemplate(g, file, file, bushFlip,
+        [0.9 + rng() * 0.5, 0.9 + rng() * 0.4, 0.9 + rng() * 0.5], rng() > 0.5, rng() * Math.PI * 2);
     }
   }
   buildBushes(sceneTownGroup, false);
