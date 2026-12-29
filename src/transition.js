@@ -49,7 +49,7 @@ export function createSceneTransition(opts = {}) {
   let prevYaw = null;
   let cumYaw = 0, cumMin = 0, cumMax = 0;
   const MAX_PEELS = 4;
-  const PIXEL_EVERY_N_FRAMES = 3; // at most one ID render per N frames
+  const PIXEL_EVERY_N_FRAMES = 4; // at most one ID render per N frames (readback stalls if too frequent)
 
   const _fwd = new THREE.Vector3();
   const _mat = new THREE.Matrix4();
@@ -191,7 +191,7 @@ export function createSceneTransition(opts = {}) {
   // set of item indices that rasterized >= 1 pixel. Restores all state.
   function renderIdFrame(camera, renderer, scene, passes, visFn) {
     const h = opts.pixelHeight || 72;
-    const w = Math.max(80, Math.min(320, Math.round(h * camera.aspect)));
+    const w = Math.max(80, Math.min(256, Math.round(h * camera.aspect)));
     if (!_rt) _rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
     else if (_rt.width !== w || _rt.height !== h) _rt.setSize(w, h);
 
@@ -251,7 +251,7 @@ export function createSceneTransition(opts = {}) {
     const yawNow = Math.atan2(_fwd.z, _fwd.x);
     let dyaw = Math.abs(yawNow - st.lastYaw);
     while (dyaw > Math.PI) dyaw = Math.abs(dyaw - Math.PI * 2);
-    const moved = !st.hasCamStamp || camera.position.distanceTo(st.lastCamPos) > 0.45 || dyaw > 0.025;
+    const moved = !st.hasCamStamp || camera.position.distanceTo(st.lastCamPos) > 0.6 || dyaw > 0.035;
     if (!moved && _frame - st.lastSliceFrame < 20) return; // settled world finishes in ~0.3s, not seconds
     st.lastSliceFrame = _frame;
     st.lastCamPos.copy(camera.position);

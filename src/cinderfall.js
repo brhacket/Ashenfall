@@ -940,7 +940,7 @@ sceneForestGroup.visible = false; // THE MASK — hidden under Scene A
 bookGroup.add(sceneForestGroup);
 
 // The reusable transition controller for this chapter's scene pair
-sceneTransition = createSceneTransition({ groupA: sceneTownGroup, groupB: sceneForestGroup, tracking: 'pixels', pixelHeight: 144 });
+sceneTransition = createSceneTransition({ groupA: sceneTownGroup, groupB: sceneForestGroup, tracking: 'pixels', pixelHeight: 120 });
 window.__cinderfallTransition = sceneTransition; // debug: check flippedCount/progress in the console
 
 // SHARED BASE: the whole page buried in snow (both scenes sit on this)
@@ -1051,9 +1051,7 @@ function blendGroundMaterial(mat, otherTex, cacheKey, invert = false) {
       {
         vec2 cinderMaskUv = vec2((vCinderGroundWorld.x + 66.0) / 132.0, (vCinderGroundWorld.z + 47.0) / 94.0);
         float cinderMask = texture2D(uCinderFlipMask, cinderMaskUv).r;
-        float cinderNoise = sin(vCinderGroundWorld.x * 1.71 + vCinderGroundWorld.z * 2.33) * 0.5
-                          + sin(vCinderGroundWorld.x * 0.43 - vCinderGroundWorld.z * 1.27) * 0.5;
-        float cinderBlend = smoothstep(0.36, 0.64, cinderMask + cinderNoise * 0.045);
+        float cinderBlend = smoothstep(0.36, 0.64, cinderMask);
         vec3 cinderOther = texture2D(uCinderOtherMap, vMapUv).rgb;
         float cinderMix = ${invert ? '(1.0 - cinderBlend)' : 'cinderBlend'};
         diffuseColor.rgb = mix(diffuseColor.rgb, cinderOther, cinderMix);
@@ -1167,7 +1165,7 @@ makeTiledGround(blendGroundMaterial(new THREE.MeshStandardMaterial({ map: forest
 {
   const underlay = new THREE.Mesh(
     new THREE.PlaneGeometry(132.5, 94.5),
-    blendGroundMaterial(new THREE.MeshStandardMaterial({ map: townGroundTex, roughness: 1 }), forestGroundTex, 'cinderfall-ground-underlay'));
+    new THREE.MeshStandardMaterial({ map: townGroundTex, roughness: 1 }));
   underlay.rotation.x = -Math.PI / 2;
   underlay.position.y = 0.6;
   underlay.receiveShadow = true;
