@@ -39,10 +39,10 @@ def steel_painter(base):
         a[..., :3] = np.array(base, dtype=np.float32) * shade[..., None]
     return f
 
-steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.58, 0.57, 0.55)), 113), rough=0.66, metal=0.15, nstr=0.10)
-bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.62, 0.63, 0.62)), 117), rough=0.60, metal=0.20, nstr=0.10)
-steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.62, metal=0.20, nstr=0.10)
-steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.40, 0.39, 0.38)), 115), rough=0.62, metal=0.20, nstr=0.10)
+steel    = mat('pr_steel', tex=make_image('pr_steelTex', 256, steel_painter((0.62, 0.61, 0.59)), 113), rough=0.60, metal=0.50, nstr=0.10)
+bladeM   = mat('pr_blade', tex=make_image('pr_bladeTex', 256, steel_painter((0.74, 0.75, 0.73)), 117), rough=0.50, metal=0.60, nstr=0.10)
+steelMid = mat('pr_steelMid', tex=make_image('pr_steelMidTex', 256, steel_painter((0.55, 0.54, 0.52)), 114), rough=0.58, metal=0.50, nstr=0.10)
+steelD   = mat('pr_steelD', tex=make_image('pr_steelDTex', 256, steel_painter((0.41, 0.40, 0.39)), 115), rough=0.60, metal=0.50, nstr=0.10)
 armorDk  = F('pr_armorDk', (0.37, 0.37, 0.41), 0.12, 116, cell=3)   # torso / arms
 armorIn  = F('pr_armorIn', (0.26, 0.26, 0.29), 0.12, 118, cell=3)   # gauntlets / boots / shield face
 redM     = F('pr_red', (0.68, 0.17, 0.13), 0.12, 119, cell=3)       # plume / emblem
@@ -126,11 +126,11 @@ HJ = B.empty('helmet', (0, 0.03, 0.0), rot=(0.18, 0, 0), parent=H)
 # to the crown, front narrowing to a chin dip, centre-front column pushed
 # forward as the crease. Coherent rings = clean composed surface.
 LEVELS = [  # z, halfW, frontY, backY, frontCentreY, backCentreY
-    (0.12, 0.50, -0.55, 0.50, -0.66, 0.54),
-    (0.45, 0.56, -0.58, 0.56, -0.67, 0.60),
-    (0.80, 0.55, -0.52, 0.57, -0.61, 0.61),
-    (1.05, 0.50, -0.40, 0.55, -0.48, 0.58),
-    (1.22, 0.42, -0.28, 0.48, -0.35, 0.50),
+    (0.12, 0.50, -0.52, 0.50, -0.54, 0.54),
+    (0.45, 0.56, -0.56, 0.56, -0.58, 0.60),
+    (0.80, 0.55, -0.50, 0.57, -0.78, 0.61),  # nose spike pushes forward here
+    (1.05, 0.50, -0.38, 0.55, -0.50, 0.58),
+    (1.22, 0.42, -0.28, 0.48, -0.36, 0.50),
 ]
 GRID = []
 for (z, hw, fy, by, fcy, bcy) in LEVELS:
@@ -138,7 +138,6 @@ for (z, hw, fy, by, fcy, bcy) in LEVELS:
     GRID.append([Vector((-hw * 0.82, fy, z)), Vector((0, fcy, z)), Vector((hw * 0.82, fy, z)),
                  Vector((hw, sy, z)), Vector((hw * 0.82, by, z)), Vector((0, bcy, z)),
                  Vector((-hw * 0.82, by, z)), Vector((-hw, sy, z))])
-GRID[0][1] = Vector((0, -0.70, 0.04))  # chin dip at the bottom front centre
 APEX = Vector((0, 0.08, 1.34))
 CAPC = Vector((0, -0.02, 0.08))
 verts = [p for row in GRID for p in row] + [APEX, CAPC]
@@ -161,11 +160,7 @@ helm.select_set(True); bpy.context.view_layer.objects.active = helm
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.mesh.normals_make_consistent(inside=False)
-bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
 bpy.ops.object.mode_set(mode='OBJECT')
-B._finish(helm, 'greatHelm', steel, 0.015, HJ)
-
-# bottom band (elliptical torus squashed to the helm footprint), ridge bar, front strip
 
 def ring_pt(s, lv):
     # bilinear sample of the helm loft: s around the ring (0..8, wraps), lv up the levels (0..4)
@@ -185,28 +180,58 @@ def surf_nrm(p):
         n = Vector((1.0, 0.0, 0.0))
     return n.normalized()
 
-# side breathing holes: right side s in [2,4], mirrored to the left via (2 - s) mod 8
+HOLES = []
 for sgn in (1, -1):
-    for (ss, lv) in [(2.45, 3.1), (3.35, 2.9), (2.30, 2.0), (3.10, 1.8), (3.55, 1.15)]:
+    for (ss, lv, rr) in [(2.45, 3.1, 0.075), (3.35, 2.9, 0.075), (2.30, 2.0, 0.082),
+                         (3.10, 1.8, 0.082), (3.55, 1.15, 0.075)]:
         s2 = ss if sgn > 0 else (2.0 - ss) % 8.0
         p = ring_pt(s2, lv)
-        hp = p - surf_nrm(p) * 0.015
-        B.ico('breathHole', tuple(hp), 0.09, holeM, scale=(0.5, 1.0, 1.35), parent=HJ)
-    # round side pivot disc + rivet low at the back of the panel
-    s2 = 3.55 if sgn > 0 else (2.0 - 3.55) % 8.0
-    p = ring_pt(s2, 1.0)
-    n = surf_nrm(p)
-    dp = p + n * 0.005
-    B.cyl('pivotDisc', tuple(dp), 0.12, 0.06, steelMid, rot=(0, math.pi / 2, 0), verts=20, parent=HJ)
-    rp = p + n * 0.045
-    B.ico('rivet', tuple(rp), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
-
-# front holes on the two front facets (s around the front centre point 1)
-for (ss, lv, rr) in [(0.5, 2.7, 0.062), (1.5, 2.7, 0.062), (0.35, 1.7, 0.05),
+        HOLES.append((p, surf_nrm(p), rr, 1.3))
+for (ss, lv, rr) in [(0.5, 2.7, 0.055), (1.5, 2.7, 0.055), (0.35, 1.7, 0.05),
                      (1.65, 1.7, 0.05), (0.55, 0.9, 0.045), (1.45, 0.9, 0.045)]:
     p = ring_pt(ss, lv)
-    hp = p - surf_nrm(p) * 0.012
-    B.ico('breathHoleF', tuple(hp), rr, holeM, scale=(0.85, 0.45, 1.25), parent=HJ)
+    HOLES.append((p, surf_nrm(p), rr, 1.25))
+
+for (cen, nrm, rr, elong) in HOLES:
+    bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=rr, depth=0.4, location=(0, 0, 0))
+    cut = bpy.context.active_object
+    cut.scale = (0.85, elong, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    cut.rotation_mode = 'QUATERNION'
+    cut.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(nrm)
+    cut.location = cen
+    bpy.ops.object.select_all(action='DESELECT')
+    helm.select_set(True); bpy.context.view_layer.objects.active = helm
+    mod = helm.modifiers.new('holeCut', 'BOOLEAN')
+    mod.operation = 'DIFFERENCE'
+    mod.object = cut
+    try:
+        mod.solver = 'EXACT'
+    except Exception:
+        pass
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(cut, do_unlink=True)
+    print('CUT HOLE at', tuple(round(v, 2) for v in cen))
+
+bpy.ops.object.select_all(action='DESELECT')
+helm.select_set(True); bpy.context.view_layer.objects.active = helm
+bpy.ops.object.mode_set(mode='EDIT')
+bpy.ops.mesh.select_all(action='SELECT')
+bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
+bpy.ops.object.mode_set(mode='OBJECT')
+B._finish(helm, 'greatHelm', steel, 0, HJ)
+
+# bottom band (elliptical torus squashed to the helm footprint), ridge bar, front strip
+
+# side pivot discs low at the back of each panel (holes are cut in the shell)
+for sgn in (1, -1):
+    s2 = 3.75 if sgn > 0 else (2.0 - 3.75) % 8.0
+    p = ring_pt(s2, 0.55)
+    n = surf_nrm(p)
+    dp = p + n * 0.005
+    B.cyl('pivotDisc', tuple(dp), 0.10, 0.06, steelMid, rot=(0, math.pi / 2, 0), verts=20, parent=HJ)
+    rp = p + n * 0.045
+    B.ico('rivet', tuple(rp), 0.05, steelD, scale=(0.5, 1, 1), parent=HJ)
 
 # little red crest bumps along the rear ridge (melt into one crest in the sculpt pass)
 for loc in [(-0.06, 0.44, 1.27), (0.02, 0.48, 1.29), (0.10, 0.44, 1.26)]:
