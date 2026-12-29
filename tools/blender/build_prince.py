@@ -67,7 +67,7 @@ B.ico('bandSkirt', (0, 0, 0.66), 0.47, steelD, scale=(1.03, 0.88, 0.42))
 
 # ---- ARMS: shoulder -> short upper arm -> huge gauntlet mitt ----
 for sgn, nm in ((-1, 'armL'), (1, 'armR')):
-    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.38, 0))
+    SH = B.empty(nm, (sgn * 0.50, 0, 1.34), rot=(-0.38 if sgn < 0 else -0.15, -0.18 if sgn < 0 else -0.48, 0))
     B.ico(nm + '_pauldron', (sgn * 0.04, 0, 0.02), 0.23, armorDk, scale=(1.05, 1.0, 0.82), parent=SH)
     B.cyl(nm + '_upperArm', (sgn * 0.05, 0, -0.17), 0.16, 0.34, armorDk, r2=0.18, verts=14, parent=SH)
     EL = B.empty(nm + 'Elbow', (sgn * 0.07, 0, -0.34), rot=(-0.55 if sgn < 0 else -0.65, 0, 0), parent=SH)
@@ -77,7 +77,7 @@ for sgn, nm in ((-1, 'armL'), (1, 'armR')):
 
 # ---- SWORD (right fist): chunky short blade pointing up-forward ----
 ER = bpy.data.objects['armRElbow']
-SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0, 0.05), parent=ER)
+SWD = B.empty('sword', (0.03, -0.04, -0.52), rot=(0.45, 0.55, 0.05), parent=ER)
 B.cyl('grip', (0, 0, -0.04), 0.055, 0.30, armorIn, verts=10, parent=SWD)
 B.sphere('pommel', (0, 0, -0.20), 0.06, steelD, parent=SWD)
 B.ico('gauntGem', (0.23, -0.02, -0.46), 0.065, gemM, scale=(0.55, 1, 1), parent=ER)
